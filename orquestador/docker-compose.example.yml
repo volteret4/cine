@@ -20,6 +20,8 @@ services:
       - DISCO2_QBIT=/config/Pelis2
       # web de películas (cola): adonde pasa el bot la versión elegida con los botones cola:e:<id>
       - COLA_URL=http://<web-peliculas>:8799
+      # la web de películas, que sirve la de la cola como pestaña, pasa el usuario de tinyauth con esta clave (= TDARR_WEB_CLAVE)
+      - WEB_PROXY_CLAVE=
       # Tdarr en juegos (docker): /mnt/nas/tdarr allí = /mnt/pelis dentro de Tdarr.
       # Las variables se llaman PROXMOX_* porque antes estaba en Proxmox.
       - PROXMOX_SSH_HOST=juegos

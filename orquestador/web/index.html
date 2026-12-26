@@ -83,6 +83,12 @@ pre { white-space: pre-wrap; font-size: 12.5px; margin: 0; padding: 14px; }
 .pestanas { display: flex; gap: 4px; }
 .pestanas a { padding: 5px 12px; border-radius: 7px; color: var(--suave); text-decoration: none; font-weight: 600; }
 .pestanas a.activa { background: var(--chip); color: var(--texto); }
+.cmp td { vertical-align: top; }
+.cmp td.srv { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmp td.srv label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.cmp .no { color: var(--gris); }
+.visto { color: var(--ok); font-weight: 600; }
+.amedias { color: var(--aviso); }
 .faceta { display: flex; gap: 10px; align-items: baseline; margin-top: 8px; }
 .faceta > span { flex: 0 0 84px; color: var(--suave); font-size: 12.5px; }
 .faceta .filtros { margin-top: 0; }
@@ -125,7 +131,7 @@ dialog select { font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px
 <body>
 <header>
   <h1>Tdarr</h1>
-  <nav class="pestanas"><a href="#cola" class="activa">Cola</a><a href="#biblioteca">Biblioteca</a></nav>
+  <nav class="pestanas"><a href="#cola" class="activa">Cola</a><a href="#biblioteca">Biblioteca</a><a href="#comparar">Comparar</a></nav>
   <span class="pastilla" id="nodo"><span class="punto"></span>Tdarr…</span>
   <span class="pastilla" id="hora">—</span>
   <div class="derecha">
@@ -166,7 +172,18 @@ dialog select { font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px
       <option value="nombre">por nombre</option><option value="tam">por tamaño</option><option value="bps">por bitrate</option></select></label>
   </div>
   <div id="bib-lista"><div class="panel vacio">Preguntando a los servidores…</div></div>
-  <div id="bib-barra" class="panel" hidden><span id="bib-elegidos"></span>
+
+</main>
+<main id="vista-comparar" hidden>
+  <div class="filtros" id="cmp-filtros"></div>
+  <div class="filtros"><input class="buscar" id="cmp-buscar" placeholder="Buscar título…">
+    <label style="margin-left:auto">Ordenar <select id="cmp-orden"><option value="tam">Tamaño</option><option value="nombre">Nombre</option></select></label></div>
+  <div id="cmp-avisos"></div>
+  <div class="resumen"><span id="cmp-resumen"></span></div>
+  <div id="cmp-lista"><div class="panel vacio">Preguntando a los servidores…</div></div>
+</main>
+<main style="padding-top:0;padding-bottom:0">
+<div id="bib-barra" class="panel" hidden><span id="bib-elegidos"></span>
     <span style="margin-left:auto"></span><button id="bib-nada">Quitar selección</button>
     <button id="bib-mover">Mover…</button><button id="bib-borrar" class="peligro">Borrar…</button></div>
 </main>
@@ -374,7 +391,7 @@ document.addEventListener("toggle", ev => {
   const id = Number(d.dataset.id); d.open ? abiertos.add(id) : abiertos.delete(id);
 }, true);
 
-$("#btn-recargar").onclick = () => $("#vista-biblioteca").hidden ? carga() : cargaBib(true);
+$("#btn-recargar").onclick = () => $("#vista-cola").hidden ? cargaBib(true) : carga();
 $("#btn-nodo").onclick = async () => {
   const b = $("#btn-nodo"), reanudar = !!b.dataset.pausado;
   const pregunta = reanudar
@@ -516,7 +533,7 @@ async function cargaBib(nuevo) {
     bib.datos = d; bib.texto = texto;
     const hay = new Set(d.ficheros.map(f => f._id));
     for (const x of bib.elegidos) if (!hay.has(x)) bib.elegidos.delete(x);
-    pintaBib();
+    pintaBib(); pintaCmp();
     if (nuevo) aviso("Biblioteca actualizada");
   } catch (e) {
     if (bib.datos) aviso("No he podido actualizar la biblioteca");
@@ -525,15 +542,15 @@ async function cargaBib(nuevo) {
 }
 
 function vista() {
-  const b = location.hash === "#biblioteca";
-  $("#vista-cola").hidden = b; $("#vista-biblioteca").hidden = !b;
-  document.querySelectorAll(".pestanas a").forEach(a => a.classList.toggle("activa", a.hash === (b ? "#biblioteca" : "#cola")));
-  $("#btn-recargar").title = b ? "Repasar los discos por si se ha tocado algo a mano" : "Se actualiza sola cada 20 s";
-  if (b) cargaBib();
+  const h = ["#biblioteca", "#comparar"].includes(location.hash) ? location.hash : "#cola";
+  $("#vista-cola").hidden = h !== "#cola"; $("#vista-biblioteca").hidden = h !== "#biblioteca"; $("#vista-comparar").hidden = h !== "#comparar";
+  document.querySelectorAll(".pestanas a").forEach(a => a.classList.toggle("activa", a.hash === h));
+  $("#btn-recargar").title = h !== "#cola" ? "Repasar los discos por si se ha tocado algo a mano" : "Se actualiza sola cada 20 s";
+  if (h !== "#cola") cargaBib();
+  if (h === "#comparar") cargaVistos();
 }
 window.addEventListener("hashchange", vista);
-setInterval(() => { if (!$("#vista-biblioteca").hidden && !document.hidden) cargaBib(); }, 20000);
-vista();
+setInterval(() => { if ($("#vista-cola").hidden && !document.hidden) cargaBib(); }, 20000);
 
 $("#vista-biblioteca").addEventListener("click", ev => {
   const s = ev.target.closest("[data-bibsrv]"), f = ev.target.closest("[data-faceta]");
@@ -595,7 +612,7 @@ function abreDlg(op) {
 }
 $("#bib-borrar").onclick = () => abreDlg("borrar");
 $("#bib-mover").onclick = () => abreDlg("mover");
-$("#bib-nada").onclick = () => { bib.elegidos.clear(); marcaBib(); };
+$("#bib-nada").onclick = () => { bib.elegidos.clear(); marcaBib(); pintaCmp(); };
 $("#dlg-srv").onchange = $("#dlg-carpeta").onchange = planBib;
 $("#dlg-no").onclick = () => $("#dlg").close();
 $("#dlg").onclose = () => { dlg.turno++; };
@@ -612,6 +629,96 @@ $("#dlg-si").onclick = async () => {
 $("#bib-buscar").oninput = ev => { bib.busca = sinTildes(ev.target.value.trim()); pintaBib(); };
 $("#bib-orden").onchange = ev => { bib.orden = ev.target.value; pintaBib(); };
 $("#bib-limpiar").onclick = () => { bib.sel = {}; bib.busca = ""; $("#bib-buscar").value = ""; pintaBib(); };
+
+// --- pestaña Comparar: cada título en una fila, qué hay en cada servidor y quién lo ha visto (Trakt) ---
+var cmp = {filtro: "", busca: "", orden: "tam", vistos: null, pidiendo: false};
+var CMP_FILTROS = [  // [clave, texto, condición sobre la fila]
+  ["", "Todo", g => true],
+  ["dos", "🗄️ pepecono y 🏠 doctrina", g => g.srv.pepecono && g.srv.doctrina],
+  ["solo-pepecono", "Solo en 🗄️ pepecono", g => g.srv.pepecono && !g.srv.doctrina],
+  ["solo-doctrina", "Solo en 🏠 doctrina", g => g.srv.doctrina && !g.srv.pepecono],
+  ["borrar-doctrina", "🏠 Visto en doctrina (se puede borrar allí)", g => g.srv.doctrina && g.visto.doctrina?.todo],
+  ["borrar-pepecono", "🗄️ Visto por ti (se puede borrar en pepecono)", g => g.srv.pepecono && g.visto.yo?.todo],
+  ["visto-ambos", "Visto por los dos", g => g.visto.yo?.todo && g.visto.doctrina?.todo],
+];
+async function cargaVistos() {
+  if (cmp.pidiendo) return;
+  cmp.pidiendo = true;
+  try { cmp.vistos = await (await fetch("api/vistos")).json(); } catch (e) { cmp.vistos = {cuentas: {}, error: String(e)}; }
+  cmp.pidiendo = false;
+  pintaCmp();
+}
+// qué se ha visto de un título en una cuenta: {todo, texto}
+function vistoEn(cuenta, g) {
+  const v = cmp.vistos?.cuentas?.[cuenta]?.por_clave?.[`${g.tipo}|${g.clave}`];
+  if (!v) return null;
+  const nota = v.nota ? ` ★${v.nota}` : "";
+  if (g.tipo !== "serie") return {todo: true, texto: `✔${nota}`};
+  // series: las temporadas que hay en algún servidor
+  const ts = [...g.temporadas].sort();
+  const partes = ts.map(t => {
+    const [vistos, total] = (v.temporadas || {})[String(+t.slice(1))] || [0, 0];
+    return {t, ok: total && vistos >= total, algo: vistos > 0, txt: total && vistos >= total ? `${t} ✔` : vistos ? `${t} ${vistos}/${total}` : `${t} —`};
+  });
+  const todo = partes.length ? partes.every(p => p.ok) : v.completa;
+  return {todo, texto: (partes.length ? partes.map(p => `<span class="${p.ok ? "visto" : p.algo ? "amedias" : "no"}">${p.txt}</span>`).join(" ") : v.completa ? "✔" : "a medias") + nota, html: true};
+}
+function gruposCmp() {
+  const gs = new Map();
+  for (const f of bib.datos.ficheros) {
+    const id = f.tipo + "|" + f.clave;
+    if (!gs.has(id)) gs.set(id, {id, tipo: f.tipo, clave: f.clave, titulo: f.titulo, anio: f.anio, srv: {}, temporadas: new Set(), tam: 0, _texto: ""});
+    const g = gs.get(id);
+    const s = g.srv[f.srv] ||= {tam: 0, n: 0, ids: []};
+    s.tam += f.tam; s.n++; s.ids.push(f._id); g.tam += f.tam; g.anio ||= f.anio;
+    if (f.ep) g.temporadas.add(f.ep.slice(0, 3));
+    g._texto += " " + f._texto;
+  }
+  for (const g of gs.values()) g.visto = {yo: vistoEn("yo", g), doctrina: vistoEn("doctrina", g)};
+  return [...gs.values()];
+}
+function pintaCmp() {
+  if (!bib.datos || $("#vista-comparar").hidden) return;
+  const todos = gruposCmp();
+  $("#cmp-filtros").innerHTML = CMP_FILTROS.map(([k, t, fn]) =>
+    `<button class="filtro ${k === cmp.filtro ? "activo" : ""}" data-cmpf="${k}">${t}<b>${todos.filter(fn).length}</b></button>`).join("");
+  const cu = cmp.vistos?.cuentas || {};
+  $("#cmp-avisos").innerHTML = !cmp.vistos ? "" : cmp.vistos.error ? `<div class="pastilla" style="margin-top:8px"><span class="punto mal"></span>Trakt: ${esc(cmp.vistos.error)}</div>`
+    : ["yo", "doctrina"].map(c => `<div class="pastilla" style="margin:8px 8px 0 0"><span class="punto ${cu[c]?.conectado ? "ok" : "aviso"}"></span>Trakt ${c === "yo" ? "tuyo" : "🏠 doctrina"}: ${
+        cu[c]?.conectado ? `${esc(cu[c].usuario || "?")} · ${esc(cu[c].cuando || "sin mirar aún")}` : "sin conectar (en la web de películas, pestaña Cola)"}</div>`).join("");
+  const fn = CMP_FILTROS.find(([k]) => k === cmp.filtro)[2];
+  const gs = todos.filter(g => fn(g) && (!cmp.busca || g._texto.includes(cmp.busca)))
+    .sort((a, b) => (cmp.orden === "tam" ? b.tam - a.tam : 0) || a.clave.localeCompare(b.clave));
+  const suma = srv => gs.reduce((s, g) => s + (g.srv[srv]?.tam || 0), 0);
+  $("#cmp-resumen").innerHTML = `<b>${gs.length}</b> títulos · 🗄️ ${tam(suma("pepecono"))} · 🖥️ ${tam(suma("juegos"))} · 🏠 ${tam(suma("doctrina"))}`;
+  const celda = (g, srv) => {
+    const s = g.srv[srv];
+    if (!s) return `<td class="srv no">—</td>`;
+    const n = s.ids.filter(x => bib.elegidos.has(x)).length;
+    return `<td class="srv"><label title="Elegir para borrar o mover"><input type="checkbox" data-cmpsel="${esc(g.id)}|${srv}" ${n && n === s.ids.length ? "checked" : ""}>${tam(s.tam)}${s.n > 1 ? ` <small>(${s.n})</small>` : ""}</label></td>`;
+  };
+  const visto = v => !v ? `<td class="no">—</td>` : `<td class="${v.todo ? "visto" : "amedias"}">${v.html ? v.texto : esc(v.texto)}</td>`;
+  const tipo = {pelicula: "🎬", serie: "📺", documental: "🎞️"};
+  $("#cmp-lista").innerHTML = gs.length ? `<div class="panel" style="padding:0 6px 6px"><table class="cmp"><tr><th>Título</th><th>🗄️ pepecono</th><th>🖥️ juegos</th><th>🏠 doctrina</th><th>Visto (tú)</th><th>Visto (🏠)</th></tr>${
+    gs.slice(0, 600).map(g => `<tr><td><span title="${g.tipo}">${tipo[g.tipo] || ""}</span> ${esc(g.titulo)} <small class="no">${g.titulo.includes(g.anio) ? "" : esc(g.anio)}</small></td>
+      ${celda(g, "pepecono")}${celda(g, "juegos")}${celda(g, "doctrina")}${visto(g.visto.yo)}${visto(g.visto.doctrina)}</tr>`).join("")}</table>${gs.length > 600 ? `<p class="vacio">… y ${gs.length - 600} más: filtra o busca.</p>` : ""}</div>`
+    : `<div class="panel vacio">Nada con ese filtro.</div>`;
+}
+$("#vista-comparar").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-cmpf]");
+  if (b) { cmp.filtro = b.dataset.cmpf; pintaCmp(); }
+});
+$("#vista-comparar").addEventListener("change", ev => {
+  const c = ev.target.closest("[data-cmpsel]");
+  if (!c) return;
+  const [tipo, clave, srv] = c.dataset.cmpsel.split("|");
+  for (const f of bib.datos.ficheros) if (f.tipo === tipo && f.clave === clave && f.srv === srv) c.checked ? bib.elegidos.add(f._id) : bib.elegidos.delete(f._id);
+  marcaBib();
+});
+$("#cmp-buscar").oninput = ev => { cmp.busca = sinTildes(ev.target.value.trim()); pintaCmp(); };
+$("#cmp-orden").onchange = ev => { cmp.orden = ev.target.value; pintaCmp(); };
+setInterval(() => { if (!$("#vista-comparar").hidden && !document.hidden) cargaVistos(); }, 300000);
+vista();
 </script>
 </body>
 </html>

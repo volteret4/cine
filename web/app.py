@@ -28,6 +28,7 @@ import json
 import os
 import queue
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -733,7 +734,23 @@ def guardar_torrent(tid):
 
 # ------------------------------------------------------------------ cola: recomendaciones, descargas, comida y cena
 # ------------------------------------------------------------------ conversión: la web del orquestador, como pestaña
-TDARR_WEB = os.environ.get("TDARR_WEB_URL", "").rstrip("/")   # p. ej. http://127.0.0.1:8803 (web.py del orquestador)
+TDARR_WEB = os.environ.get("TDARR_WEB_URL", "").rstrip("/")
+TDARR_CLAVE = os.environ.get("TDARR_WEB_CLAVE", "")       # = WEB_PROXY_CLAVE del orquestador: le pasa el usuario de tinyauth
+PROXY_CONTENEDOR = os.environ.get("PELIS_PROXY_CONTENEDOR", "swag")   # solo de él vale la cabecera Remote-User
+_proxy_ip = {"ip": None, "cuando": 0}
+
+
+def usuario_proxy():
+    """El usuario de tinyauth, si la petición viene de verdad del contenedor del proxy (no por Tailscale)."""
+    if time.time() - _proxy_ip["cuando"] > 600:
+        try:
+            r = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}",
+                                PROXY_CONTENEDOR], capture_output=True, text=True, timeout=10)
+            _proxy_ip["ip"] = set(r.stdout.split()) if r.returncode == 0 else set()
+        except (OSError, subprocess.SubprocessError):
+            _proxy_ip["ip"] = set()
+        _proxy_ip["cuando"] = time.time()
+    return request.headers.get("Remote-User", "") if request.remote_addr in _proxy_ip["ip"] else ""   # p. ej. http://127.0.0.1:8803 (web.py del orquestador)
 BARRA_TDARR = """<div style="display:flex;gap:4px;padding:8px 20px;font:700 15px system-ui,sans-serif">
 <a href="../" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;opacity:.65">🎬 Biblioteca</a>
 <a href="../cola" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;opacity:.65">🍿 Cola y comidas</a>
@@ -751,8 +768,11 @@ def tdarr(ruta):
     if not TDARR_WEB:
         return "Falta TDARR_WEB_URL en el .env (la web del orquestador).", 503
     try:
+        cab = {"Content-Type": request.headers.get("Content-Type", "")}
+        if TDARR_CLAVE and (u := usuario_proxy()):
+            cab |= {"Remote-User": u, "X-Cine-Clave": TDARR_CLAVE}
         r = requests.request(request.method, f"{TDARR_WEB}/{ruta}", params=request.args, data=request.get_data(),
-                             headers={"Content-Type": request.headers.get("Content-Type", "")}, timeout=600)
+                             headers=cab, timeout=600)
     except requests.RequestException as e:
         return f"No responde el orquestador: {e}", 502
     tipo = r.headers.get("Content-Type", "")
@@ -798,18 +818,29 @@ def cola_accion(k):
     return jsonify(it)
 
 
+@app.get("/api/trakt/vistos")
+def trakt_vistos():
+    """Lo visto en cada cuenta de Trakt (la tuya y las otras), con títulos y capítulos: lo usa el orquestador."""
+    return jsonify(COLA.vistos_cuentas())
+
+
 @app.post("/api/cola/trakt/<que>")
 def cola_trakt(que):
+    t = COLA.trakts.get(request.args.get("cuenta") or "yo")
+    if not t:
+        abort(404)
     if que == "conectar":
         try:
-            return jsonify(COLA.trakt.conectar())
+            return jsonify(t.conectar())
         except Exception as e:
             return jsonify(error=str(e)), 502
     if que == "desconectar":
-        COLA.trakt.desconectar()
+        t.desconectar()
         return jsonify(ok=True)
     if que == "mirar":
         COLA.ajustes.put("trakt_mirado", 0)
+        for c in COLA.trakts:
+            COLA.ajustes.put(f"trakt_mirado:{c}", 0)
         threading.Thread(target=COLA.pasada, daemon=True).start()
         return jsonify(ok=True)
     return jsonify(error="¿?"), 404

@@ -247,6 +247,9 @@ class Cola:
         self.pedidas = [Path(os.path.expanduser(p)) for p in ENV(
             "COLA_PEDIDAS", "~/.kodi/userdata/addon_data/plugin.video.peticiones/pedidas.json").split(":") if p]
         self.trakt = Trakt(self.ajustes)
+        # otras cuentas de Trakt, solo para ver qué se ha visto allí (COLA_TRAKT_OTRAS=doctrina,…)
+        self.trakts = {"yo": self.trakt} | {c: Trakt(self.ajustes, c) for c in
+                                            ENV("COLA_TRAKT_OTRAS", "doctrina").split(",") if c.strip()}
         self.qbit = Qbit(ENV("QBIT_URL"), ENV("QBIT_USUARIO", "admin"), ENV("QBIT_CLAVE", ""))
         self.cerrojo = threading.RLock()
         self.estado = {"ultima": None, "error": "", "log": []}
@@ -386,8 +389,54 @@ class Cola:
         it["nota_trakt"] = nota
         self.apuntar(f"Trakt: {it['titulo']} → {nota or 'sin nota'}")
 
+    def titulos_tmdb(self, k, v):
+        """Títulos (inglés de Trakt, castellano y original de TMDB) y capítulos por temporada; cacheado 7 días."""
+        c = self.ajustes.get(f"tmdbtit:{k}")
+        if not c or time.time() - c["cuando"] > 7 * 86400:
+            tipo, tid = k.split(":")
+            d = self.tmdb.get(f"/{tipo}/{tid}") or {}
+            c = {"cuando": time.time(),
+                 "titulos": [t for t in (d.get("title") or d.get("name"), d.get("original_title") or d.get("original_name"))
+                             if t],
+                 "temporadas": {str(x["season_number"]): x.get("episode_count") or 0 for x in d.get("seasons", [])
+                                if x.get("season_number")}}
+            self.ajustes.put(f"tmdbtit:{k}", c)
+        return c
+
+    def detalle_trakt(self, cuenta, vistos):
+        """Lo visto en una cuenta, para la pestaña de conversión (comparar servidores)."""
+        items = []
+        for k, v in vistos.items():
+            c = self.titulos_tmdb(k, v)
+            x = {"k": k, "tipo": k.split(":")[0], "año": v.get("año"), "nota": v.get("valorada"),
+                 "titulos": list(dict.fromkeys([t for t in [v.get("titulo"), *c["titulos"]] if t])),
+                 "completa": v.get("completa")}
+            if x["tipo"] == "tv":
+                x["temporadas"] = {s: [v.get("temporadas", {}).get(s, 0), n] for s, n in c["temporadas"].items()}
+            items.append(x)
+        self.ajustes.put(f"trakt_detalle:{cuenta}", {"cuando": time.strftime("%Y-%m-%d %H:%M"), "items": items})
+
+    def vistos_cuentas(self):
+        out = {}
+        for c, t in self.trakts.items():
+            d = self.ajustes.get(f"trakt_detalle:{c}") or {}
+            out[c] = {"usuario": t.tabla.get("usuario"), "conectado": bool(t.token), "cuando": d.get("cuando"),
+                      "items": d.get("items", [])}
+        return out
+
+    def mirar_otras(self, horas=6):
+        for c, t in self.trakts.items():
+            if c == "yo" or not t.token or time.time() - self.ajustes.get(f"trakt_mirado:{c}", 0) < horas * 3600:
+                continue
+            vistos = t.vistos()
+            if vistos is not None:
+                self.ajustes.put(f"trakt_mirado:{c}", time.time())
+                self.detalle_trakt(c, vistos)
+                self.apuntar(f"Trakt ({c}): {len(vistos)} vistas")
+
     def mirar_trakt(self, horas=6):
         """Saca de la bandeja y de la cola lo que Trakt dice que ya has visto; en series, sigue por donde vas."""
+        self.mirar_otras(horas)
         if not self.trakt.token:
             return
         ultima = self.ajustes.get("trakt_mirado", 0)
@@ -397,6 +446,7 @@ class Cola:
         if vistos is None:
             return
         self.ajustes.put("trakt_mirado", time.time())
+        self.detalle_trakt("yo", vistos)
         self.ajustes.put("trakt_ids", sorted(vistos))
         for k, it in self.items.todo().items():
             v = vistos.get(k)
@@ -932,6 +982,7 @@ class Cola:
             items.append(x)
         plan = [{"hueco": k} | h for k, h in sorted(self.plan.todo().items())]
         return {"items": items, "plan": plan, "estado": self.estado, "trakt": self.trakt.estado(),
+                "trakt_otras": {c: t.estado() for c, t in self.trakts.items() if c != "yo"},
                 "disco": {n: round(shutil.disk_usage(p).free / 2**30) for n, p in (("Pelis", DISCO1), ("Pelis2", DISCO2))
                           if os.path.isdir(p)},
                 "ajustes": {"pelis": PELIS, "series": SERIES, "adelanto": ADELANTO, "pelis2": PELIS2,

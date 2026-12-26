@@ -13,9 +13,23 @@ API = "https://api.trakt.tv"
 OOB = "urn:ietf:wg:oauth:2.0:oob"
 
 
+class Prefijo:
+    """La tabla de ajustes con las claves de una cuenta: get/put("token") → "trakt_token" o "trakt_doctrina_token"."""
+    def __init__(self, tabla, prefijo):
+        self.t, self.p = tabla, prefijo
+
+    def get(self, k, defecto=None):
+        return self.t.get(self.p + k, defecto)
+
+    def put(self, k, v):
+        self.t.put(self.p + k, v)
+
+
 class Trakt:
-    def __init__(self, tabla, client_id=None, secreto=None):
-        self.tabla = tabla
+    def __init__(self, tabla, cuenta="", client_id=None, secreto=None):
+        """cuenta: "" la tuya; otro nombre (p. ej. "doctrina") = otra cuenta de Trakt, con su token aparte."""
+        self.tabla = Prefijo(tabla, "trakt" + (f"_{cuenta}" if cuenta else "") + "_")
+        self.cuenta = cuenta
         self.cid = client_id or os.environ.get("TRAKTV_CLIENT_ID", "")
         self.secreto = secreto or os.environ.get("TRAKTV_CLIENT_SECRET", "")
         self.conectando = None                      # {"codigo", "url", "hasta"} mientras se espera al usuario
@@ -28,7 +42,7 @@ class Trakt:
 
     @property
     def token(self):
-        return self.tabla.get("trakt_token")
+        return self.tabla.get("token")
 
     def _cuerpo(self, **kw):
         return {"client_id": self.cid, **({"client_secret": self.secreto} if self.secreto else {}), **kw}
@@ -36,8 +50,8 @@ class Trakt:
     def _guardar(self, r):
         r = r.json()
         r["caduca"] = r.get("created_at", time.time()) + r.get("expires_in", 7 * 86400)
-        self.tabla.put("trakt_token", r)
-        self.tabla.put("trakt_usuario", self._usuario(r["access_token"]))
+        self.tabla.put("token", r)
+        self.tabla.put("usuario", self._usuario(r["access_token"]))
 
     def conectar(self):
         """Pide un código de dispositivo y espera en segundo plano a que se active."""
@@ -73,14 +87,14 @@ class Trakt:
             refresh_token=t["refresh_token"], grant_type="refresh_token", redirect_uri=OOB))
         if r.status_code != 200:
             self.error = f"no se pudo renovar el token ({r.status_code}): reconecta"
-            self.tabla.put("trakt_token", None)
+            self.tabla.put("token", None)
             return None
         self._guardar(r)
         return self.token
 
     def desconectar(self):
-        self.tabla.put("trakt_token", None)
-        self.tabla.put("trakt_usuario", None)
+        self.tabla.put("token", None)
+        self.tabla.put("usuario", None)
 
     # ---------------------------------------------------------- llamadas
     def _cab(self, acceso=None):
@@ -108,45 +122,52 @@ class Trakt:
         r = requests.request(metodo, f"{API}{ruta}", headers=self._cab(t["access_token"]), timeout=60, **kw)
         if r.status_code == 401:
             self.error = "Trakt rechazó el token: reconecta"
-            self.tabla.put("trakt_token", None)
+            self.tabla.put("token", None)
             return None
         r.raise_for_status()
         return r.json()
 
     def estado(self):
-        return {"activo": self.activo, "conectado": bool(self.token), "usuario": self.tabla.get("trakt_usuario"),
+        return {"activo": self.activo, "conectado": bool(self.token), "usuario": self.tabla.get("usuario"),
                 "conectando": self.conectando, "error": self.error,
-                "ultima": (self.tabla.get("trakt_vistos") or {}).get("cuando")}
+                "ultima": (self.tabla.get("vistos") or {}).get("cuando")}
 
     # ---------------------------------------------------------- lo que usa la cola
     def vistos(self):
-        """{"movie:603": {...}, "tv:1396": {"completa": bool, "ultimo": [s, e], "valorada": n}} o None sin conexión."""
+        """{"movie:603": {...}, "tv:1396": {"completa": bool, "ultimo": [s, e], "valorada": n, "temporadas": {s: n}}}
+        (con "titulo" y "año"), o None sin conexión."""
         pelis = self._pedir("GET", "/sync/watched/movies")
         if pelis is None:
             return None
-        series = self._pedir("GET", "/sync/watched/shows", params={"extended": "full"}) or []
-        notas = {}
+        series = self._pedir("GET", "/sync/watched/shows") or []
+        notas, objetos = {}, {}
         for tipo in ("movies", "shows"):
             for x in self._pedir("GET", f"/sync/ratings/{tipo}") or []:
                 o = x.get("movie") or x.get("show") or {}
                 if tid := (o.get("ids") or {}).get("tmdb"):
-                    notas[f"{'movie' if tipo == 'movies' else 'tv'}:{tid}"] = x.get("rating")
+                    k = f"{'movie' if tipo == 'movies' else 'tv'}:{tid}"
+                    notas[k], objetos[k] = x.get("rating"), o
         out = {}
         for x in pelis:
             if tid := x["movie"]["ids"].get("tmdb"):
-                out[f"movie:{tid}"] = {"completa": True, "valorada": notas.get(f"movie:{tid}")}
+                out[f"movie:{tid}"] = {"completa": True, "valorada": notas.get(f"movie:{tid}"),
+                                       "titulo": x["movie"].get("title"), "año": x["movie"].get("year")}
         for x in series:
-            tid = x["show"]["ids"].get("tmdb")
-            if not tid:
+            ids = x["show"]["ids"]
+            if not ids.get("tmdb"):
                 continue
-            eps = [(s["number"], e["number"]) for s in x.get("seasons", []) if s["number"] > 0
-                   for e in s.get("episodes", [])]
-            emitidos = x["show"].get("aired_episodes") or 0
-            out[f"tv:{tid}"] = {"completa": bool(emitidos) and len(eps) >= emitidos,
-                                "ultimo": list(max(eps)) if eps else None, "valorada": notas.get(f"tv:{tid}")}
+            # el historial no trae ya las temporadas: el progreso de cada serie sí
+            pr = self._pedir("GET", f"/shows/{ids['trakt']}/progress/watched") or {}
+            temporadas = {str(t["number"]): t.get("completed", 0) for t in pr.get("seasons", []) if t["number"] > 0}
+            ultimo = pr.get("last_episode") or {}
+            out[f"tv:{ids['tmdb']}"] = {
+                "completa": bool(pr.get("aired")) and pr.get("completed", 0) >= pr["aired"], "temporadas": temporadas,
+                "ultimo": [ultimo["season"], ultimo["number"]] if ultimo.get("season") else None,
+                "valorada": notas.get(f"tv:{ids['tmdb']}"), "titulo": x["show"].get("title"), "año": x["show"].get("year")}
         for k, n in notas.items():                 # valorada sin historial (p. ej. importada de IMDb)
-            out.setdefault(k, {"completa": True, "valorada": n})
-        self.tabla.put("trakt_vistos", {"cuando": time.strftime("%Y-%m-%d %H:%M"), "n": len(out)})
+            out.setdefault(k, {"completa": True, "valorada": n, "titulo": objetos[k].get("title"),
+                               "año": objetos[k].get("year")})
+        self.tabla.put("vistos", {"cuando": time.strftime("%Y-%m-%d %H:%M"), "n": len(out)})
         return out
 
     def apuntar_visto(self, tipo, tmdb, ahora=False):

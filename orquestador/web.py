@@ -6,6 +6,7 @@ lo que se hace desde aquí. Solo biblioteca estándar: http.server.
 
     GET  /              la página (web/index.html)
     GET  /api/estado    trabajos, Tdarr (nodo, trabajadores, ficheros) y qBittorrent sin programar
+    GET  /api/vistos    lo visto en cada cuenta de Trakt (de la web de películas, COLA_URL), por clave de la biblioteca
     GET  /api/espacio   el mismo informe que /espacio (lento: ssh a juegos y doctrina)
     GET  /api/biblioteca  vídeos de los tres servidores con sus códecs (biblioteca.py; ?nuevo=1 repasa los discos)
     POST /api/gestion   {"op": "borrar"|"mover", "elegidos": [[servidor, ruta]…], "servidor", "carpeta", "confirmado"}
@@ -13,6 +14,7 @@ lo que se hace desde aquí. Solo biblioteca estándar: http.server.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -33,6 +35,8 @@ import gestion
 
 WEB_PORT = int(os.environ.get("WEB_PORT", "8801"))
 PROXY_HOST = os.environ.get("PROXY_HOST", "swag")  # el único que puede decir quién es el usuario
+# La web de películas, que sirve esta página como pestaña: dice el usuario de tinyauth con esta clave compartida
+CLAVE_WEB = os.environ.get("WEB_PROXY_CLAVE", "")
 INDEX = Path(__file__).with_name("web") / "index.html"
 
 t: ModuleType  # el módulo del orquestador; lo fija arrancar()
@@ -50,6 +54,37 @@ def cacheado(clave: str, ttl: float, fn):
     with _lock:
         _cache[clave] = (time.time(), valor)
     return valor
+
+
+def vistos_trakt() -> dict:
+    """Lo visto en cada cuenta de Trakt (de la web de películas), por la misma clave que agrupa la biblioteca.
+
+    {"cuentas": {"yo": {"usuario", "cuando", "por_clave": {"pelicula|rey leon 1994": {...}, "serie|bluey": {...}}}}}
+    """
+    if not t.COLA_URL:
+        return {"cuentas": {}, "error": "falta COLA_URL"}
+    try:
+        d = requests.get(f"{t.COLA_URL}/api/trakt/vistos", timeout=20).json()
+    except (requests.RequestException, ValueError) as exc:
+        return {"cuentas": {}, "error": str(exc)}
+    import catalogo as cat
+    out = {}
+    for cuenta, v in d.items():
+        por = {}
+        for x in v.get("items", []):
+            dato = {"nota": x.get("nota"), "completa": x.get("completa"), "temporadas": x.get("temporadas"),
+                    "titulo": (x.get("titulos") or ["?"])[0], "k": x.get("k")}
+            for titulo in x.get("titulos", []):
+                if x["tipo"] == "tv":
+                    por.setdefault("serie|" + cat.clave(titulo, "serie"), dato)
+                    continue
+                for anio in ([x["año"] - 1, x["año"], x["año"] + 1] if x.get("año") else [None]):
+                    nombre = f"{titulo} ({anio})" if anio else titulo
+                    for tipo in ("pelicula", "documental"):
+                        por.setdefault(f"{tipo}|{cat.clave(nombre, tipo)}", dato)
+        out[cuenta] = {"usuario": v.get("usuario"), "conectado": v.get("conectado"), "cuando": v.get("cuando"),
+                       "por_clave": por}
+    return {"cuentas": out}
 
 
 def olvidar(*claves: str) -> None:
@@ -472,6 +507,8 @@ class Manejador(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(cuerpo)))
                 self.end_headers()
                 self.wfile.write(cuerpo)
+            elif self.path == "/api/vistos":
+                self._json(cacheado("vistos_trakt", 300, vistos_trakt))
             elif self.path == "/api/estado":
                 self._json(estado())
             elif self.path in ("/api/biblioteca", "/api/biblioteca?nuevo=1"):
@@ -486,6 +523,8 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _usuario_tinyauth(self) -> str:
         """El usuario que ha entrado por tinyauth. La cabecera solo vale si la petición viene de SWAG."""
+        if CLAVE_WEB and hmac.compare_digest(self.headers.get("X-Cine-Clave", ""), CLAVE_WEB):
+            return self.headers.get("Remote-User", "")
         try:
             proxy = socket.gethostbyname_ex(PROXY_HOST)[2]
         except OSError:

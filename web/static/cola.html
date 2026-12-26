@@ -254,17 +254,20 @@ function notaSel(it) {
 function pintarTrakt(t) {
   const el = $("#trakt");
   if (!t || !t.activo) { el.innerHTML = ""; return; }
-  const err = t.error ? ` <span style="color:var(--err)">${esc(t.error)}</span>` : "";
-  if (t.conectando) {
-    el.innerHTML = `Trakt: entra en <a href="${esc(t.conectando.url)}" target="_blank">${esc(t.conectando.url)}</a> y pon <b>${esc(t.conectando.codigo)}</b>`;
-    if (!window._tk) window._tk = setTimeout(() => { window._tk = 0; cargar(); }, 7000);
-  } else if (t.conectado) {
-    el.innerHTML = `Trakt: ${esc(t.usuario || "?")} · mirado ${esc(t.ultima || "—")} <button class="mini" id="traktMirar">Mirar ya</button>${err}`;
-    $("#traktMirar").onclick = async () => { await api("api/cola/trakt/mirar", {}); setTimeout(cargar, 8000); };
-  } else {
-    el.innerHTML = `<button class="mini" id="traktCon">Conectar Trakt</button>${err}`;
-    $("#traktCon").onclick = async () => { await api("api/cola/trakt/conectar", {}); cargar(); };
-  }
+  const cuentas = [["yo", "", t], ...Object.entries(D.trakt_otras || {}).map(([c, x]) => [c, `🏠 ${c}`, x])];
+  el.innerHTML = cuentas.map(([c, nombre, x]) => {
+    const err = x.error ? ` <span style="color:var(--err)">${esc(x.error)}</span>` : "";
+    const pre = `Trakt${nombre ? " " + esc(nombre) : ""}`;
+    if (x.conectando) {
+      if (!window._tk) window._tk = setTimeout(() => { window._tk = 0; cargar(); }, 7000);
+      return `<div>${pre}: entra${c === "yo" ? "" : " con <b>su</b> cuenta"} en <a href="${esc(x.conectando.url)}" target="_blank">${esc(x.conectando.url)}</a> y pon <b>${esc(x.conectando.codigo)}</b></div>`;
+    }
+    if (x.conectado) return `<div>${pre}: ${esc(x.usuario || "?")} · mirado ${esc(x.ultima || "—")}${c === "yo" ? ' <button class="mini" id="traktMirar">Mirar ya</button>' : ""}${err}</div>`;
+    return `<div><button class="mini" data-trakt="${c}">Conectar ${pre}</button>${err}</div>`;
+  }).join("");
+  if ($("#traktMirar")) $("#traktMirar").onclick = async () => { await api("api/cola/trakt/mirar", {}); setTimeout(cargar, 15000); };
+  for (const b of el.querySelectorAll("[data-trakt]"))
+    b.onclick = async () => { await api(`api/cola/trakt/conectar?cuenta=${b.dataset.trakt}`, {}); cargar(); };
 }
 
 async function accion(k, a, en) {

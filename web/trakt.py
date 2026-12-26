@@ -154,3 +154,11 @@ class Trakt:
         clave = "movies" if tipo == "movie" else "shows"
         cuando = "now" if ahora else ("unknown" if tipo == "movie" else "released")
         return self._pedir("POST", "/sync/history", json={clave: [{"ids": {"tmdb": int(tmdb)}, "watched_at": cuando}]})
+
+    def valorar(self, tipo, tmdb, nota):
+        """Nota de 1 a 10 (Trakt la usa para recomendarte); None la quita."""
+        clave = "movies" if tipo == "movie" else "shows"
+        item = {"ids": {"tmdb": int(tmdb)}}
+        if nota is None:
+            return self._pedir("POST", "/sync/ratings/remove", json={clave: [item]})
+        return self._pedir("POST", "/sync/ratings", json={clave: [item | {"rating": int(nota)}]})

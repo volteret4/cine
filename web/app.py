@@ -733,7 +733,7 @@ def guardar_torrent(tid):
 
 # ------------------------------------------------------------------ cola: recomendaciones, descargas, comida y cena
 # ------------------------------------------------------------------ conversión: la web del orquestador, como pestaña
-TDARR_WEB = os.environ.get("TDARR_WEB_URL", "").rstrip("/")   # p. ej. http://192.168.64.1:8803 (web.py del orquestador)
+TDARR_WEB = os.environ.get("TDARR_WEB_URL", "").rstrip("/")   # p. ej. http://127.0.0.1:8803 (web.py del orquestador)
 BARRA_TDARR = """<div style="display:flex;gap:4px;padding:8px 20px;font:700 15px system-ui,sans-serif">
 <a href="../" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;opacity:.65">🎬 Biblioteca</a>
 <a href="../cola" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;opacity:.65">🍿 Cola y comidas</a>

@@ -331,6 +331,13 @@ class Cola:
             elif que == "vista":                            # {"antes": true} = la vi hace tiempo
                 self.dar_por_vista(it, "ya vista" if datos.get("antes") else "")
                 self.a_trakt(it, ahora=not datos.get("antes"))
+                if datos.get("nota") and self.trakt.token:
+                    try:
+                        self.valorar(it, datos["nota"])
+                    except Exception as e:
+                        self.apuntar(f"Trakt: no se pudo valorar {it['titulo']}: {e}")
+            elif que == "nota":                             # {"nota": 1-10 | null}
+                self.valorar(it, datos.get("nota"))
             elif que == "mover":                            # {"antes_de": clave | None (al final)}
                 en_cola = sorted((i for kk, i in self.items.todo().items() if i["estado"] == "cola" and kk != k),
                                  key=lambda i: i["prioridad"])
@@ -366,6 +373,19 @@ class Cola:
         except Exception as e:
             self.apuntar(f"Trakt: no se pudo apuntar {it['titulo']}: {e}")
 
+    def valorar(self, it, nota):
+        nota = int(nota) if nota else None
+        if nota is not None and not 1 <= nota <= 10:
+            raise ValueError("la nota va de 1 a 10")
+        if not self.trakt.token:
+            raise ValueError("Trakt no está conectado")
+        try:
+            self.trakt.valorar(it["tipo"], it["tmdb"], nota)
+        except Exception as e:
+            raise ValueError(f"Trakt: {e}") from e
+        it["nota_trakt"] = nota
+        self.apuntar(f"Trakt: {it['titulo']} → {nota or 'sin nota'}")
+
     def mirar_trakt(self, horas=6):
         """Saca de la bandeja y de la cola lo que Trakt dice que ya has visto; en series, sigue por donde vas."""
         if not self.trakt.token:
@@ -380,6 +400,9 @@ class Cola:
         self.ajustes.put("trakt_ids", sorted(vistos))
         for k, it in self.items.todo().items():
             v = vistos.get(k)
+            if v and v.get("valorada") != it.get("nota_trakt"):
+                it["nota_trakt"] = v.get("valorada")
+                self.items.put(k, it)
             if not v or it["estado"] not in ("bandeja", "cola"):
                 continue
             if it["tipo"] == "movie" or (v["completa"] and not it["caps"]):

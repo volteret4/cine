@@ -29,7 +29,7 @@ button, select { font:inherit; color:var(--tx); }
 button { background:var(--panel); border:1px solid var(--borde); border-radius:10px; padding:5px 12px; cursor:pointer; font-weight:500; box-shadow:var(--sombra); }
 button:hover { border-color:color-mix(in srgb, var(--ac) 55%, var(--borde)); }
 button.pri { background:linear-gradient(135deg, var(--ac), var(--ac2)); color:#fff; border-color:transparent; }
-button.mini { padding:2px 8px; font-size:13px; border-radius:8px; }
+button.mini, select.mini { padding:2px 8px; font-size:13px; border-radius:8px; }
 select { background:var(--panel2); border:1px solid var(--borde); border-radius:8px; padding:3px 6px; max-width:100%; font-size:13px; }
 main { padding:8px 20px 60px; max-width:1300px; margin:0 auto; }
 h2 { font-size:17px; margin:26px 0 10px; letter-spacing:-.015em; display:flex; gap:10px; align-items:baseline; }
@@ -233,11 +233,22 @@ function pintar() {
     `<button class="mini pri" data-a="aceptar">A la cola</button><button class="mini" data-a="versiones" title="Elegir versión y bajar ya">Versiones…</button>
      <button class="mini" data-a="descartar">Descartar</button><button class="mini" data-a="ya_vista" title="Ya la he visto: fuera de la bandeja (y a Trakt, si está conectado)">Ya vista</button>`)).join("") || `<p class="mute">Bandeja vacía.</p>`;
   $("#hechas").innerHTML = D.items.filter(i => ["vista", "descartada"].includes(i.estado)).map(it => fila(it,
-    `<span class="tag">${it.estado}${it.motivo ? " · " + esc(it.motivo) : ""}</span><button class="mini" data-a="devolver">A la bandeja</button>`)).join("");
+    `<span class="tag">${it.estado}${it.motivo ? " · " + esc(it.motivo) : ""}</span>${it.estado === "vista" ? notaSel(it) : ""}<button class="mini" data-a="devolver">A la bandeja</button>`)).join("");
   pintarTrakt(D.trakt);
   $("#log").textContent = (e.log || []).join("\n");
   pintarSemana();
+  for (const s of document.querySelectorAll("select.nota")) s.onchange = async () => {
+    await api(`api/cola/item/${encodeURIComponent(s.closest(".item").dataset.k)}`, {accion:"nota", nota: s.value ? +s.value : null, pasada:false});
+    cargar();
+  };
   for (const b of document.querySelectorAll("button[data-a]")) b.onclick = () => accion(b.closest(".item").dataset.k, b.dataset.a, en);
+}
+
+function notaSel(it) {
+  if (!D.trakt?.conectado) return "";
+  const o = ['<option value="">nota</option>'].concat([10,9,8,7,6,5,4,3,2,1].map(n =>
+    `<option value="${n}" ${it.nota_trakt === n ? "selected" : ""}>★ ${n}</option>`));
+  return `<select class="mini nota" title="Nota en Trakt (para que te recomiende mejor)">${o.join("")}</select>`;
 }
 
 function pintarTrakt(t) {
@@ -268,7 +279,11 @@ async function accion(k, a, en) {
     const m = /(\d+)\s*[x×e]\s*(\d+)/i.exec(r || "");
     if (!m) return;
     datos = {accion:a, temporada:+m[1], episodio:+m[2]};
-  } else if (a === "vista" && !confirm("¿Darla por vista?")) return;
+  } else if (a === "vista" || a === "ya_vista") {
+    const r = prompt("Dada por vista" + (D.trakt?.conectado ? " (va a Trakt)" : "") + ".\nNota de 1 a 10 (vacío = sin nota):", "");
+    if (r === null) return;
+    if (/^\s*([1-9]|10)\s*$/.test(r)) datos.nota = +r;
+  }
   await api(`api/cola/item/${encodeURIComponent(k)}`, datos);
   cargar();
 }

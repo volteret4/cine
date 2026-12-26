@@ -41,7 +41,6 @@ import almacen
 import pie
 from tmdb import TMDB, norma
 from tracker import Tracker
-from cola import Cola
 import requests
 
 AQUI = Path(__file__).resolve().parent
@@ -59,6 +58,7 @@ def cargar_env(ruta):
 
 
 cargar_env(AQUI / ".env")
+from cola import Cola  # noqa: E402  (lee sus COLA_* al importarse: después del .env)
 ESTADO = Path(os.path.expanduser("~/.local/state/peliculas"))
 CACHE = Path(os.path.expanduser("~/.cache/peliculas"))
 ESTADO.mkdir(parents=True, exist_ok=True)
@@ -766,6 +766,23 @@ def cola_accion(k):
     if d.get("pasada", True):
         threading.Thread(target=COLA.pasada, daemon=True).start()
     return jsonify(it)
+
+
+@app.post("/api/cola/trakt/<que>")
+def cola_trakt(que):
+    if que == "conectar":
+        try:
+            return jsonify(COLA.trakt.conectar())
+        except Exception as e:
+            return jsonify(error=str(e)), 502
+    if que == "desconectar":
+        COLA.trakt.desconectar()
+        return jsonify(ok=True)
+    if que == "mirar":
+        COLA.ajustes.put("trakt_mirado", 0)
+        threading.Thread(target=COLA.pasada, daemon=True).start()
+        return jsonify(ok=True)
+    return jsonify(error="¿?"), 404
 
 
 @app.get("/api/cola/versiones/<path:k>")

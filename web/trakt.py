@@ -1,0 +1,155 @@
+"""Trakt: qué has visto ya (para no proponerlo) y apuntar lo que des por visto.
+
+Se conecta con el flujo de dispositivo (código en https://trakt.tv/activate), sin client secret:
+basta TRAKTV_CLIENT_ID en el .env. El token se guarda en la tabla que se le pase.
+"""
+import os
+import threading
+import time
+
+import requests
+
+API = "https://api.trakt.tv"
+OOB = "urn:ietf:wg:oauth:2.0:oob"
+
+
+class Trakt:
+    def __init__(self, tabla, client_id=None, secreto=None):
+        self.tabla = tabla
+        self.cid = client_id or os.environ.get("TRAKTV_CLIENT_ID", "")
+        self.secreto = secreto or os.environ.get("TRAKTV_CLIENT_SECRET", "")
+        self.conectando = None                      # {"codigo", "url", "hasta"} mientras se espera al usuario
+        self.error = ""
+
+    # ---------------------------------------------------------- token
+    @property
+    def activo(self):
+        return bool(self.cid)
+
+    @property
+    def token(self):
+        return self.tabla.get("trakt_token")
+
+    def _cuerpo(self, **kw):
+        return {"client_id": self.cid, **({"client_secret": self.secreto} if self.secreto else {}), **kw}
+
+    def _guardar(self, r):
+        r = r.json()
+        r["caduca"] = r.get("created_at", time.time()) + r.get("expires_in", 7 * 86400)
+        self.tabla.put("trakt_token", r)
+        self.tabla.put("trakt_usuario", self._usuario(r["access_token"]))
+
+    def conectar(self):
+        """Pide un código de dispositivo y espera en segundo plano a que se active."""
+        r = requests.post(f"{API}/oauth/device/code", json={"client_id": self.cid}, headers=self._cab(), timeout=20)
+        r.raise_for_status()
+        d = r.json()
+        self.conectando = {"codigo": d["user_code"], "url": d["verification_url"], "hasta": time.time() + d["expires_in"]}
+        self.error = ""
+        threading.Thread(target=self._esperar, args=(d,), daemon=True).start()
+        return self.conectando
+
+    def _esperar(self, d):
+        espera = d.get("interval", 5)
+        while time.time() < self.conectando["hasta"]:
+            time.sleep(espera)
+            r = requests.post(f"{API}/oauth/device/token", json=self._cuerpo(code=d["device_code"]),
+                              headers=self._cab(), timeout=20)
+            if r.status_code == 200:
+                self._guardar(r)
+                break
+            if r.status_code == 429:
+                espera += 2
+            elif r.status_code != 400:              # 400 = aún no; 404/409/410/418 = no va a llegar
+                self.error = {418: "denegado"}.get(r.status_code, f"Trakt respondió {r.status_code}")
+                break
+        else:
+            self.error = "el código caducó"
+        self.conectando = None
+
+    def _refrescar(self, t):
+        r = requests.post(f"{API}/oauth/token", headers=self._cab(), timeout=20, json=self._cuerpo(
+            refresh_token=t["refresh_token"], grant_type="refresh_token", redirect_uri=OOB))
+        if r.status_code != 200:
+            self.error = f"no se pudo renovar el token ({r.status_code}): reconecta"
+            self.tabla.put("trakt_token", None)
+            return None
+        self._guardar(r)
+        return self.token
+
+    def desconectar(self):
+        self.tabla.put("trakt_token", None)
+        self.tabla.put("trakt_usuario", None)
+
+    # ---------------------------------------------------------- llamadas
+    def _cab(self, acceso=None):
+        c = {"Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": self.cid,
+             "User-Agent": "cine/1.0"}
+        if acceso:
+            c["Authorization"] = f"Bearer {acceso}"
+        return c
+
+    def _usuario(self, acceso):
+        try:
+            r = requests.get(f"{API}/users/settings", headers=self._cab(acceso), timeout=20)
+            return r.json()["user"]["username"]
+        except Exception:
+            return "?"
+
+    def _pedir(self, metodo, ruta, **kw):
+        t = self.token
+        if not t:
+            return None
+        if time.time() > t["caduca"] - 86400:
+            t = self._refrescar(t)
+            if not t:
+                return None
+        r = requests.request(metodo, f"{API}{ruta}", headers=self._cab(t["access_token"]), timeout=60, **kw)
+        if r.status_code == 401:
+            self.error = "Trakt rechazó el token: reconecta"
+            self.tabla.put("trakt_token", None)
+            return None
+        r.raise_for_status()
+        return r.json()
+
+    def estado(self):
+        return {"activo": self.activo, "conectado": bool(self.token), "usuario": self.tabla.get("trakt_usuario"),
+                "conectando": self.conectando, "error": self.error,
+                "ultima": (self.tabla.get("trakt_vistos") or {}).get("cuando")}
+
+    # ---------------------------------------------------------- lo que usa la cola
+    def vistos(self):
+        """{"movie:603": {...}, "tv:1396": {"completa": bool, "ultimo": [s, e], "valorada": n}} o None sin conexión."""
+        pelis = self._pedir("GET", "/sync/watched/movies")
+        if pelis is None:
+            return None
+        series = self._pedir("GET", "/sync/watched/shows", params={"extended": "full"}) or []
+        notas = {}
+        for tipo in ("movies", "shows"):
+            for x in self._pedir("GET", f"/sync/ratings/{tipo}") or []:
+                o = x.get("movie") or x.get("show") or {}
+                if tid := (o.get("ids") or {}).get("tmdb"):
+                    notas[f"{'movie' if tipo == 'movies' else 'tv'}:{tid}"] = x.get("rating")
+        out = {}
+        for x in pelis:
+            if tid := x["movie"]["ids"].get("tmdb"):
+                out[f"movie:{tid}"] = {"completa": True, "valorada": notas.get(f"movie:{tid}")}
+        for x in series:
+            tid = x["show"]["ids"].get("tmdb")
+            if not tid:
+                continue
+            eps = [(s["number"], e["number"]) for s in x.get("seasons", []) if s["number"] > 0
+                   for e in s.get("episodes", [])]
+            emitidos = x["show"].get("aired_episodes") or 0
+            out[f"tv:{tid}"] = {"completa": bool(emitidos) and len(eps) >= emitidos,
+                                "ultimo": list(max(eps)) if eps else None, "valorada": notas.get(f"tv:{tid}")}
+        for k, n in notas.items():                 # valorada sin historial (p. ej. importada de IMDb)
+            out.setdefault(k, {"completa": True, "valorada": n})
+        self.tabla.put("trakt_vistos", {"cuando": time.strftime("%Y-%m-%d %H:%M"), "n": len(out)})
+        return out
+
+    def apuntar_visto(self, tipo, tmdb, ahora=False):
+        """Al historial, con fecha de hoy o desconocida (la vi hace tiempo). Una serie = todos sus capítulos."""
+        clave = "movies" if tipo == "movie" else "shows"
+        cuando = "now" if ahora else ("unknown" if tipo == "movie" else "released")
+        return self._pedir("POST", "/sync/history", json={clave: [{"ids": {"tmdb": int(tmdb)}, "watched_at": cuando}]})

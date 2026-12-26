@@ -74,6 +74,7 @@ details summary { cursor:pointer; color:var(--mute); margin:20px 0 8px; }
   <h1>🍿 Cola</h1>
   <a href="./">🎬 Películas</a>
   <div class="estado" id="estado">…</div>
+  <span class="estado" id="trakt" style="flex:0 1 auto"></span>
   <button id="pasada" title="Leer Obsidian y Kodi, mirar el tracker, descargar lo que falte y rehacer la propuesta">Pasada ahora</button>
 </header>
 <main>
@@ -227,17 +228,34 @@ function pintar() {
   const band = D.items.filter(i => i.estado === "bandeja" && (!filtro || i.tipo === filtro)).sort((a, b) => (b.en_hdo || 0) - (a.en_hdo || 0) || (a.añadido < b.añadido ? 1 : -1));
   $("#bandeja").innerHTML = band.map(it => fila(it,
     `<button class="mini pri" data-a="aceptar">A la cola</button><button class="mini" data-a="versiones" title="Elegir versión y bajar ya">Versiones…</button>
-     <button class="mini" data-a="descartar">Descartar</button><button class="mini" data-a="ya_vista" title="Ya la he visto: fuera de la bandeja">Ya vista</button>`)).join("") || `<p class="mute">Bandeja vacía.</p>`;
+     <button class="mini" data-a="descartar">Descartar</button><button class="mini" data-a="ya_vista" title="Ya la he visto: fuera de la bandeja (y a Trakt, si está conectado)">Ya vista</button>`)).join("") || `<p class="mute">Bandeja vacía.</p>`;
   $("#hechas").innerHTML = D.items.filter(i => ["vista", "descartada"].includes(i.estado)).map(it => fila(it,
-    `<span class="tag">${it.estado}</span><button class="mini" data-a="devolver">A la bandeja</button>`)).join("");
+    `<span class="tag">${it.estado}${it.motivo ? " · " + esc(it.motivo) : ""}</span><button class="mini" data-a="devolver">A la bandeja</button>`)).join("");
+  pintarTrakt(D.trakt);
   $("#log").textContent = (e.log || []).join("\n");
   pintarSemana();
   for (const b of document.querySelectorAll("button[data-a]")) b.onclick = () => accion(b.closest(".item").dataset.k, b.dataset.a, en);
 }
 
+function pintarTrakt(t) {
+  const el = $("#trakt");
+  if (!t || !t.activo) { el.innerHTML = ""; return; }
+  const err = t.error ? ` <span style="color:var(--err)">${esc(t.error)}</span>` : "";
+  if (t.conectando) {
+    el.innerHTML = `Trakt: entra en <a href="${esc(t.conectando.url)}" target="_blank">${esc(t.conectando.url)}</a> y pon <b>${esc(t.conectando.codigo)}</b>`;
+    if (!window._tk) window._tk = setTimeout(() => { window._tk = 0; cargar(); }, 7000);
+  } else if (t.conectado) {
+    el.innerHTML = `Trakt: ${esc(t.usuario || "?")} · mirado ${esc(t.ultima || "—")} <button class="mini" id="traktMirar">Mirar ya</button>${err}`;
+    $("#traktMirar").onclick = async () => { await api("api/cola/trakt/mirar", {}); setTimeout(cargar, 8000); };
+  } else {
+    el.innerHTML = `<button class="mini" id="traktCon">Conectar Trakt</button>${err}`;
+    $("#traktCon").onclick = async () => { await api("api/cola/trakt/conectar", {}); cargar(); };
+  }
+}
+
 async function accion(k, a, en) {
   if (a === "versiones") return verVersiones(k);
-  let datos = {accion: a === "ya_vista" ? "vista" : a};
+  let datos = a === "ya_vista" ? {accion:"vista", antes:true} : {accion:a};
   if (a === "subir" || a === "bajar") {
     const i = en.findIndex(x => x.clave === k);
     datos = {accion:"mover", antes_de: a === "subir" ? en[i - 1].clave : (en[i + 2]?.clave || null), pasada:false};

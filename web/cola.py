@@ -36,6 +36,7 @@ import requests
 import yaml
 
 from tmdb import norma, parecido
+from trakt import Trakt
 
 ENV = os.environ.get
 PELIS = int(ENV("COLA_PELIS", "5"))
@@ -245,6 +246,7 @@ class Cola:
         self.radicale = Path(os.path.expanduser(ENV("COLA_RADICALE", "")))
         self.pedidas = [Path(os.path.expanduser(p)) for p in ENV(
             "COLA_PEDIDAS", "~/.kodi/userdata/addon_data/plugin.video.peticiones/pedidas.json").split(":") if p]
+        self.trakt = Trakt(self.ajustes)
         self.qbit = Qbit(ENV("QBIT_URL"), ENV("QBIT_USUARIO", "admin"), ENV("QBIT_CLAVE", ""))
         self.cerrojo = threading.RLock()
         self.estado = {"ultima": None, "error": "", "log": []}
@@ -326,8 +328,9 @@ class Cola:
             elif que == "devolver":                         # a la bandeja
                 it["estado"] = "bandeja"
                 self.marcar_nota(it, "cola", None)
-            elif que == "vista":
-                self.dar_por_vista(it)
+            elif que == "vista":                            # {"antes": true} = la vi hace tiempo
+                self.dar_por_vista(it, "ya vista" if datos.get("antes") else "")
+                self.a_trakt(it, ahora=not datos.get("antes"))
             elif que == "mover":                            # {"antes_de": clave | None (al final)}
                 en_cola = sorted((i for kk, i in self.items.todo().items() if i["estado"] == "cola" and kk != k),
                                  key=lambda i: i["prioridad"])
@@ -345,11 +348,49 @@ class Cola:
             self.items.put(k, it)
             return it
 
-    def dar_por_vista(self, it):
+    def dar_por_vista(self, it, motivo=""):
         it["estado"] = "vista"
         it["vista"] = time.strftime("%Y-%m-%d")
+        it["motivo"] = motivo
         self.marcar_nota(it, "estado", "visto")
         self.marcar_nota(it, "cola", None)
+
+    # -------------------------------------------------------------- Trakt
+    def a_trakt(self, it, ahora):
+        k = f"{it['tipo']}:{it['tmdb']}"
+        if not self.trakt.token or k in self.ajustes.get("trakt_ids", []):
+            return
+        try:
+            self.trakt.apuntar_visto(it["tipo"], it["tmdb"], ahora=ahora)
+            self.apuntar(f"Trakt: apuntada {it['titulo']}")
+        except Exception as e:
+            self.apuntar(f"Trakt: no se pudo apuntar {it['titulo']}: {e}")
+
+    def mirar_trakt(self, horas=6):
+        """Saca de la bandeja y de la cola lo que Trakt dice que ya has visto; en series, sigue por donde vas."""
+        if not self.trakt.token:
+            return
+        ultima = self.ajustes.get("trakt_mirado", 0)
+        if time.time() - ultima < horas * 3600:
+            return
+        vistos = self.trakt.vistos()
+        if vistos is None:
+            return
+        self.ajustes.put("trakt_mirado", time.time())
+        self.ajustes.put("trakt_ids", sorted(vistos))
+        for k, it in self.items.todo().items():
+            v = vistos.get(k)
+            if not v or it["estado"] not in ("bandeja", "cola"):
+                continue
+            if it["tipo"] == "movie" or (v["completa"] and not it["caps"]):
+                if it["tipo"] == "movie" and it.get("torrent") and it["estado"] == "cola":
+                    continue                        # ya bajada a propósito: quizá quieres repetir
+                self.dar_por_vista(it, "Trakt")
+                self.apuntar(f"Trakt: ya vista {it['titulo']}")
+            elif v.get("ultimo") and [v["ultimo"][0], v["ultimo"][1] + 1] > it["siguiente"]:
+                it["siguiente"] = [v["ultimo"][0], v["ultimo"][1] + 1]
+                self.apuntar(f"Trakt: {it['titulo']} sigue en {ep(*it['siguiente'])}")
+            self.items.put(k, it)
 
     # -------------------------------------------------------------- series: capítulos y fechas
     def temporada(self, tid, s):
@@ -828,6 +869,10 @@ class Cola:
         with self.cerrojo:
             try:
                 self.leer_bandeja()
+                try:
+                    self.mirar_trakt()
+                except Exception as e:
+                    self.apuntar(f"Trakt: {type(e).__name__}: {e}")
                 self.apuntar_vistos(self.vistos_kodi(hoy() - dt.timedelta(days=15)))
                 self.comprobar_descargas()
                 if self.tracker.activo:
@@ -863,7 +908,7 @@ class Cola:
                                                                 if i in porid]}
             items.append(x)
         plan = [{"hueco": k} | h for k, h in sorted(self.plan.todo().items())]
-        return {"items": items, "plan": plan, "estado": self.estado,
+        return {"items": items, "plan": plan, "estado": self.estado, "trakt": self.trakt.estado(),
                 "disco": {n: round(shutil.disk_usage(p).free / 2**30) for n, p in (("Pelis", DISCO1), ("Pelis2", DISCO2))
                           if os.path.isdir(p)},
                 "ajustes": {"pelis": PELIS, "series": SERIES, "adelanto": ADELANTO, "pelis2": PELIS2,

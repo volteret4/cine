@@ -22,7 +22,7 @@ ENV SOPS_AGE_KEY_FILE=/root/.config/age/keys.txt
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
-COPY tdarr_orchestrator.py catalogo.py biblioteca.py gestion.py qbittorrent_api.py web.py entrypoint.sh ssh_config_juegos /app/
+COPY tdarr_orchestrator.py catalogo.py biblioteca.py gestion.py tras_visto.py qbittorrent_api.py web.py entrypoint.sh ssh_config_juegos /app/
 COPY web /app/web
 RUN chmod +x /app/entrypoint.sh
 

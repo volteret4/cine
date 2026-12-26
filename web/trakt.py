@@ -132,6 +132,14 @@ class Trakt:
                 "conectando": self.conectando, "error": self.error,
                 "ultima": (self.tabla.get("vistos") or {}).get("cuando")}
 
+    def actividad(self):
+        """Marca de la última vez que cambió algo (visto o valorado) en la cuenta; None sin conexión."""
+        d = self._pedir("GET", "/sync/last_activities")
+        if d is None:
+            return None
+        return "|".join(str((d.get(x) or {}).get(y)) for x in ("movies", "episodes", "shows")
+                        for y in ("watched_at", "rated_at"))
+
     # ---------------------------------------------------------- lo que usa la cola
     def vistos(self):
         """{"movie:603": {...}, "tv:1396": {"completa": bool, "ultimo": [s, e], "valorada": n, "temporadas": {s: n}}}
@@ -159,9 +167,11 @@ class Trakt:
             # el historial no trae ya las temporadas: el progreso de cada serie sí
             pr = self._pedir("GET", f"/shows/{ids['trakt']}/progress/watched") or {}
             temporadas = {str(t["number"]): t.get("completed", 0) for t in pr.get("seasons", []) if t["number"] > 0}
+            eps = {str(t["number"]): [e["number"] for e in t.get("episodes", []) if e.get("completed")]
+                   for t in pr.get("seasons", []) if t["number"] > 0}
             ultimo = pr.get("last_episode") or {}
             out[f"tv:{ids['tmdb']}"] = {
-                "completa": bool(pr.get("aired")) and pr.get("completed", 0) >= pr["aired"], "temporadas": temporadas,
+                "completa": bool(pr.get("aired")) and pr.get("completed", 0) >= pr["aired"], "temporadas": temporadas, "eps": eps,
                 "ultimo": [ultimo["season"], ultimo["number"]] if ultimo.get("season") else None,
                 "valorada": notas.get(f"tv:{ids['tmdb']}"), "titulo": x["show"].get("title"), "año": x["show"].get("year")}
         for k, n in notas.items():                 # valorada sin historial (p. ej. importada de IMDb)

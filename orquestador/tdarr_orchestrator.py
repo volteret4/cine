@@ -49,6 +49,7 @@ from pathlib import Path
 import requests
 
 import biblioteca
+import tras_visto
 import catalogo as cat
 from qbittorrent_api import QBittorrentClient, QBittorrentError
 
@@ -1548,6 +1549,8 @@ def handle_callback(conn: sqlite3.Connection, callback: dict) -> None:
         handle_hdo_callback(callback, parts)
     elif parts[0] == "cola":
         handle_cola_callback(callback, parts)
+    elif parts[0] == "trv":
+        tras_visto.callback(sys.modules[__name__], conn, callback, parts)
 
 
 def poll_telegram_updates(conn: sqlite3.Connection) -> None:
@@ -2339,6 +2342,7 @@ def background_worker() -> None:
             vistos_convertir(conn)
             kodi_actualizar(conn)
             biblioteca.mantenimiento(sys.modules[__name__], conn)
+            tras_visto.ciclo(sys.modules[__name__], conn)
         except Exception:
             print("[worker] error en el hilo de fondo, se continúa:", file=sys.stderr)
             traceback.print_exc()

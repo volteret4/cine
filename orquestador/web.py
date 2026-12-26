@@ -6,6 +6,7 @@ lo que se hace desde aquí. Solo biblioteca estándar: http.server.
 
     GET  /              la página (web/index.html)
     GET  /api/estado    trabajos, Tdarr (nodo, trabajadores, ficheros) y qBittorrent sin programar
+    GET  /api/tras_visto  tareas «tras verlo» (POST: {"accion": "borrar"|"preguntar", "ficheros": […]} o {"cancelar": [ids]})
     GET  /api/vistos    lo visto en cada cuenta de Trakt (de la web de películas, COLA_URL), por clave de la biblioteca
     GET  /api/espacio   el mismo informe que /espacio (lento: ssh a juegos y doctrina)
     GET  /api/biblioteca  vídeos de los tres servidores con sus códecs (biblioteca.py; ?nuevo=1 repasa los discos)
@@ -32,6 +33,7 @@ import requests
 
 import biblioteca
 import gestion
+import tras_visto
 
 WEB_PORT = int(os.environ.get("WEB_PORT", "8801"))
 PROXY_HOST = os.environ.get("PROXY_HOST", "swag")  # el único que puede decir quién es el usuario
@@ -72,7 +74,7 @@ def vistos_trakt() -> dict:
     for cuenta, v in d.items():
         por = {}
         for x in v.get("items", []):
-            dato = {"nota": x.get("nota"), "completa": x.get("completa"), "temporadas": x.get("temporadas"),
+            dato = {"nota": x.get("nota"), "completa": x.get("completa"), "temporadas": x.get("temporadas"), "eps": x.get("eps"),
                     "titulo": (x.get("titulos") or ["?"])[0], "k": x.get("k")}
             for titulo in x.get("titulos", []):
                 if x["tipo"] == "tv":
@@ -507,6 +509,12 @@ class Manejador(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(cuerpo)))
                 self.end_headers()
                 self.wfile.write(cuerpo)
+            elif self.path == "/api/tras_visto":
+                conn = t.get_conn()
+                try:
+                    self._json({"tareas": tras_visto.lista(conn), "sembrar_horas": tras_visto.SEMBRAR_H})
+                finally:
+                    conn.close()
             elif self.path == "/api/vistos":
                 self._json(cacheado("vistos_trakt", 300, vistos_trakt))
             elif self.path == "/api/estado":
@@ -542,7 +550,7 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         # Content-Type JSON obligatorio: otra web no puede mandarlo sin permiso (CORS), así que
         # una página cualquiera abierta en la LAN no puede pulsar los botones por su cuenta.
-        if self.path not in ("/api/accion", "/api/gestion") or not self.headers.get("Content-Type", "").startswith("application/json"):
+        if self.path not in ("/api/accion", "/api/gestion", "/api/tras_visto") or not self.headers.get("Content-Type", "").startswith("application/json"):
             self._json({"error": "petición no válida"}, 400)
             return
         usuario = self._usuario_tinyauth()
@@ -552,6 +560,13 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             if self.path == "/api/gestion":
                 self._gestion(usuario)
+            elif self.path == "/api/tras_visto":
+                datos = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                conn = t.get_conn()
+                try:
+                    self._json(tras_visto.pide(t, conn, datos, usuario))
+                finally:
+                    conn.close()
                 return
             datos = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             accion = str(datos.get("accion", ""))

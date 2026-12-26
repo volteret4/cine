@@ -179,14 +179,22 @@ dialog select { font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px
   <div class="filtros"><input class="buscar" id="cmp-buscar" placeholder="Buscar título…">
     <label style="margin-left:auto">Ordenar <select id="cmp-orden"><option value="tam">Tamaño</option><option value="nombre">Nombre</option></select></label></div>
   <div id="cmp-avisos"></div>
+  <div id="cmp-tareas"></div>
   <div class="resumen"><span id="cmp-resumen"></span></div>
   <div id="cmp-lista"><div class="panel vacio">Preguntando a los servidores…</div></div>
 </main>
 <main style="padding-top:0;padding-bottom:0">
 <div id="bib-barra" class="panel" hidden><span id="bib-elegidos"></span>
     <span style="margin-left:auto"></span><button id="bib-nada">Quitar selección</button>
-    <button id="bib-mover">Mover…</button><button id="bib-borrar" class="peligro">Borrar…</button></div>
+    <button id="bib-tras" title="Qué hacer cuando se haya visto (según Trakt)">👀 Tras verlo…</button><button id="bib-mover">Mover…</button><button id="bib-borrar" class="peligro">Borrar…</button></div>
 </main>
+<dialog id="dlg-tras"><h3>Tras verlo</h3>
+  <p id="tras-que" style="margin-top:0"></p>
+  <label style="display:block;margin:6px 0"><input type="radio" name="tras" value="borrar" checked> 🗑️ Borrarlo en cuanto se vea
+    <small style="display:block;margin-left:22px;color:var(--suave)">Si es un torrent de pepecono, cuando haya sembrado <span id="tras-horas"></span> en HD-Olimpo</small></label>
+  <label style="display:block;margin:6px 0"><input type="radio" name="tras" value="preguntar"> ❓ Preguntarme por Telegram qué hago</label>
+  <p style="color:var(--suave);font-size:12.5px">Visto según Trakt: lo de 🏠 doctrina con su cuenta; lo de pepecono y juegos con la tuya. Un capítulo cuenta solo; un pack de temporada, cuando se ve entera.</p>
+  <div class="botones" style="justify-content:flex-end"><button id="tras-no">Cancelar</button><button id="tras-si">Apuntar</button></div></dialog>
 <dialog id="dlg"><h3 id="dlg-titulo"></h3>
   <div id="dlg-destino"><label>Servidor <select id="dlg-srv"><option value="pepecono">pepecono</option><option value="doctrina">doctrina</option></select></label>
     <label>Carpeta <select id="dlg-carpeta"><option value="">la que le toca</option><option value="pelis">Películas</option>
@@ -547,7 +555,7 @@ function vista() {
   document.querySelectorAll(".pestanas a").forEach(a => a.classList.toggle("activa", a.hash === h));
   $("#btn-recargar").title = h !== "#cola" ? "Repasar los discos por si se ha tocado algo a mano" : "Se actualiza sola cada 20 s";
   if (h !== "#cola") cargaBib();
-  if (h === "#comparar") cargaVistos();
+  if (h === "#comparar") { cargaVistos(); cargaTras(); }
 }
 window.addEventListener("hashchange", vista);
 setInterval(() => { if ($("#vista-cola").hidden && !document.hidden) cargaBib(); }, 20000);
@@ -631,7 +639,32 @@ $("#bib-orden").onchange = ev => { bib.orden = ev.target.value; pintaBib(); };
 $("#bib-limpiar").onclick = () => { bib.sel = {}; bib.busca = ""; $("#bib-buscar").value = ""; pintaBib(); };
 
 // --- pestaña Comparar: cada título en una fila, qué hay en cada servidor y quién lo ha visto (Trakt) ---
-var cmp = {filtro: "", busca: "", orden: "tam", vistos: null, pidiendo: false};
+var cmp = {filtro: "", busca: "", orden: "tam", vistos: null, pidiendo: false, tareas: {}, lista: [], horas: 168};
+var TRAS_TXT = {esperando: "esperando a que se vea", sembrando: "visto; sembrando", preguntado: "visto; preguntado por Telegram",
+  borrando: "borrando", hecho: "hecho", cancelado: "cancelado", error: "error"};
+async function cargaTras() {
+  try {
+    const d = await (await fetch("api/tras_visto")).json();
+    cmp.lista = d.tareas || []; cmp.horas = d.sembrar_horas;
+    cmp.tareas = Object.fromEntries(cmp.lista.filter(x => !["hecho", "cancelado"].includes(x.estado)).map(x => [x.servidor + "|" + x.ruta, x]));
+  } catch (e) { /* sin tareas */ }
+  pintaCmp();
+}
+function pintaTras() {
+  const activas = cmp.lista.filter(x => !["hecho", "cancelado"].includes(x.estado));
+  const hechas = cmp.lista.filter(x => x.estado === "hecho").length;
+  if (!activas.length && !hechas) { $("#cmp-tareas").innerHTML = ""; return; }
+  const grupos = new Map();
+  for (const x of activas) {
+    const k = [x.servidor, x.titulo, x.accion, x.estado].join("|");
+    if (!grupos.has(k)) grupos.set(k, {x, ids: [], notas: new Set()});
+    grupos.get(k).ids.push(x.id); if (x.notas) grupos.get(k).notas.add(x.notas);
+  }
+  $("#cmp-tareas").innerHTML = `<details class="panel" style="padding:8px 12px;margin-top:10px" ${cmp.abierto ? "open" : ""} id="tras-lista"><summary>👀 Tras verlo: <b>${activas.length}</b> fichero(s) pendientes${hechas ? ` · ${hechas} hechos en los últimos 3 días` : ""}</summary>
+    <table>${[...grupos.values()].map(({x, ids, notas}) => `<tr><td>${esc(x.servidor)}</td><td>${esc(x.titulo)}${ids.length > 1 ? ` <small>(${ids.length})</small>` : ""}</td>
+      <td>${x.accion === "borrar" ? "🗑️ borrar" : "❓ preguntar"}</td><td>${esc(TRAS_TXT[x.estado] || x.estado)}${notas.size ? `<br><small>${esc([...notas].join(" · "))}</small>` : ""}</td>
+      <td><button data-trascancel="${ids.join(",")}">Cancelar</button></td></tr>`).join("")}</table></details>`;
+}
 var CMP_FILTROS = [  // [clave, texto, condición sobre la fila]
   ["", "Todo", g => true],
   ["dos", "🗄️ pepecono y 🏠 doctrina", g => g.srv.pepecono && g.srv.doctrina],
@@ -679,6 +712,7 @@ function gruposCmp() {
 }
 function pintaCmp() {
   if (!bib.datos || $("#vista-comparar").hidden) return;
+  pintaTras();
   const todos = gruposCmp();
   $("#cmp-filtros").innerHTML = CMP_FILTROS.map(([k, t, fn]) =>
     `<button class="filtro ${k === cmp.filtro ? "activo" : ""}" data-cmpf="${k}">${t}<b>${todos.filter(fn).length}</b></button>`).join("");
@@ -695,7 +729,10 @@ function pintaCmp() {
     const s = g.srv[srv];
     if (!s) return `<td class="srv no">—</td>`;
     const n = s.ids.filter(x => bib.elegidos.has(x)).length;
-    return `<td class="srv"><label title="Elegir para borrar o mover"><input type="checkbox" data-cmpsel="${esc(g.id)}|${srv}" ${n && n === s.ids.length ? "checked" : ""}>${tam(s.tam)}${s.n > 1 ? ` <small>(${s.n})</small>` : ""}</label></td>`;
+    const ts = s.ids.map(x => cmp.tareas[x]).filter(Boolean);
+    const marca = ts.length ? ` <span title="${esc(ts.map(x => TRAS_TXT[x.estado] + (x.notas ? ": " + x.notas : "")).filter((v, i, a) => a.indexOf(v) === i).join(" · "))}">${
+      ts.some(x => x.estado === "sembrando") ? "🌱" : ts.some(x => x.estado === "preguntado") ? "💬" : ts[0].accion === "borrar" ? "⏳🗑️" : "⏳❓"}${ts.length < s.n ? `<small>${ts.length}</small>` : ""}</span>` : "";
+    return `<td class="srv"><label title="Elegir para borrar o mover"><input type="checkbox" data-cmpsel="${esc(g.id)}|${srv}" ${n && n === s.ids.length ? "checked" : ""}>${tam(s.tam)}${s.n > 1 ? ` <small>(${s.n})</small>` : ""}</label>${marca}</td>`;
   };
   const visto = v => !v ? `<td class="no">—</td>` : `<td class="${v.todo ? "visto" : "amedias"}">${v.html ? v.texto : esc(v.texto)}</td>`;
   const tipo = {pelicula: "🎬", serie: "📺", documental: "🎞️"};
@@ -704,10 +741,38 @@ function pintaCmp() {
       ${celda(g, "pepecono")}${celda(g, "juegos")}${celda(g, "doctrina")}${visto(g.visto.yo)}${visto(g.visto.doctrina)}</tr>`).join("")}</table>${gs.length > 600 ? `<p class="vacio">… y ${gs.length - 600} más: filtra o busca.</p>` : ""}</div>`
     : `<div class="panel vacio">Nada con ese filtro.</div>`;
 }
-$("#vista-comparar").addEventListener("click", ev => {
+$("#vista-comparar").addEventListener("click", async ev => {
   const b = ev.target.closest("[data-cmpf]");
   if (b) { cmp.filtro = b.dataset.cmpf; pintaCmp(); }
+  const c = ev.target.closest("[data-trascancel]");
+  if (c) {
+    const r = await (await fetch("api/tras_visto", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({cancelar: c.dataset.trascancel.split(",").map(Number)})})).json();
+    aviso(r.mensaje || r.error); cargaTras();
+  }
 });
+$("#vista-comparar").addEventListener("toggle", ev => { if (ev.target.id === "tras-lista") cmp.abierto = ev.target.open; }, true);
+$("#bib-tras").onclick = () => {
+  const fs = bib.datos.ficheros.filter(f => bib.elegidos.has(f._id));
+  const por = {};
+  for (const f of fs) por[f.srv] = (por[f.srv] || 0) + 1;
+  $("#tras-que").textContent = `${fs.length} fichero(s): ${Object.entries(por).map(([k, n]) => `${n} en ${k}`).join(", ")} · ${tam(fs.reduce((s, f) => s + f.tam, 0))}`;
+  $("#tras-horas").textContent = cmp.horas >= 48 ? `${Math.round(cmp.horas / 24)} días` : `${cmp.horas} h`;
+  $("#dlg-tras").showModal();
+};
+$("#tras-no").onclick = () => $("#dlg-tras").close();
+$("#tras-si").onclick = async () => {
+  const fs = bib.datos.ficheros.filter(f => bib.elegidos.has(f._id))
+    .map(f => ({srv: f.srv, ruta: f.ruta, tipo: f.tipo, clave: f.clave, ep: f.ep, titulo: f.titulo}));
+  try {
+    const r = await (await fetch("api/tras_visto", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({accion: document.querySelector("[name=tras]:checked").value, ficheros: fs})})).json();
+    aviso(r.mensaje || r.error);
+    if (r.ok) { bib.elegidos.clear(); marcaBib(); }
+  } catch (e) { aviso("No he podido hablar con el bot"); }
+  $("#dlg-tras").close();
+  cargaTras();
+};
 $("#vista-comparar").addEventListener("change", ev => {
   const c = ev.target.closest("[data-cmpsel]");
   if (!c) return;
@@ -718,6 +783,7 @@ $("#vista-comparar").addEventListener("change", ev => {
 $("#cmp-buscar").oninput = ev => { cmp.busca = sinTildes(ev.target.value.trim()); pintaCmp(); };
 $("#cmp-orden").onchange = ev => { cmp.orden = ev.target.value; pintaCmp(); };
 setInterval(() => { if (!$("#vista-comparar").hidden && !document.hidden) cargaVistos(); }, 300000);
+setInterval(() => { if (!$("#vista-comparar").hidden && !document.hidden) cargaTras(); }, 30000);
 vista();
 </script>
 </body>

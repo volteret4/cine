@@ -413,6 +413,7 @@ class Cola:
                  "completa": v.get("completa")}
             if x["tipo"] == "tv":
                 x["temporadas"] = {s: [v.get("temporadas", {}).get(s, 0), n] for s, n in c["temporadas"].items()}
+                x["eps"] = v.get("eps") or {}
             items.append(x)
         self.ajustes.put(f"trakt_detalle:{cuenta}", {"cuando": time.strftime("%Y-%m-%d %H:%M"), "items": items})
 
@@ -424,9 +425,21 @@ class Cola:
                       "items": d.get("items", [])}
         return out
 
+    def cambio_trakt(self, c, t, horas):
+        """¿Toca leerlo todo? Cada pasada se mira si ha cambiado algo en la cuenta (barato); si no, cada `horas`."""
+        try:
+            marca = t.actividad()
+        except Exception:
+            marca = None
+        clave = "trakt_actividad" + ("" if c == "yo" else f":{c}")
+        if marca and marca != self.ajustes.get(clave):
+            self.ajustes.put(clave, marca)
+            return True
+        return time.time() - self.ajustes.get("trakt_mirado" + ("" if c == "yo" else f":{c}"), 0) >= horas * 3600
+
     def mirar_otras(self, horas=6):
         for c, t in self.trakts.items():
-            if c == "yo" or not t.token or time.time() - self.ajustes.get(f"trakt_mirado:{c}", 0) < horas * 3600:
+            if c == "yo" or not t.token or not self.cambio_trakt(c, t, horas):
                 continue
             vistos = t.vistos()
             if vistos is not None:
@@ -437,10 +450,7 @@ class Cola:
     def mirar_trakt(self, horas=6):
         """Saca de la bandeja y de la cola lo que Trakt dice que ya has visto; en series, sigue por donde vas."""
         self.mirar_otras(horas)
-        if not self.trakt.token:
-            return
-        ultima = self.ajustes.get("trakt_mirado", 0)
-        if time.time() - ultima < horas * 3600:
+        if not self.trakt.token or not self.cambio_trakt("yo", self.trakt, horas):
             return
         vistos = self.trakt.vistos()
         if vistos is None:

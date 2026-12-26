@@ -35,7 +35,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
+from flask import Flask, Response, abort, jsonify, redirect, request, send_file, send_from_directory
 
 import almacen
 import pie
@@ -732,6 +732,36 @@ def guardar_torrent(tid):
 
 
 # ------------------------------------------------------------------ cola: recomendaciones, descargas, comida y cena
+# ------------------------------------------------------------------ conversión: la web del orquestador, como pestaña
+TDARR_WEB = os.environ.get("TDARR_WEB_URL", "").rstrip("/")   # p. ej. http://192.168.64.1:8803 (web.py del orquestador)
+BARRA_TDARR = """<div style="display:flex;gap:4px;padding:8px 20px;font:700 15px system-ui,sans-serif">
+<a href="../" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;opacity:.65">🎬 Biblioteca</a>
+<a href="../cola" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;opacity:.65">🍿 Cola y comidas</a>
+<a href="./" style="padding:6px 14px;border-radius:999px;text-decoration:none;color:inherit;background:rgba(127,127,127,.18)">⚙️ Conversión</a></div>"""
+
+
+@app.route("/tdarr")
+def tdarr_raiz():
+    return redirect("tdarr/")
+
+
+@app.route("/tdarr/", defaults={"ruta": ""}, methods=["GET", "POST"])
+@app.route("/tdarr/<path:ruta>", methods=["GET", "POST"])
+def tdarr(ruta):
+    if not TDARR_WEB:
+        return "Falta TDARR_WEB_URL en el .env (la web del orquestador).", 503
+    try:
+        r = requests.request(request.method, f"{TDARR_WEB}/{ruta}", params=request.args, data=request.get_data(),
+                             headers={"Content-Type": request.headers.get("Content-Type", "")}, timeout=600)
+    except requests.RequestException as e:
+        return f"No responde el orquestador: {e}", 502
+    tipo = r.headers.get("Content-Type", "")
+    cuerpo = r.content
+    if tipo.startswith("text/html"):
+        cuerpo = re.sub(rb"(<body[^>]*>)", lambda m: m[1] + BARRA_TDARR.encode(), cuerpo, count=1)
+    return Response(cuerpo, r.status_code, {"Content-Type": tipo, "Cache-Control": "no-cache"})
+
+
 @app.get("/cola")
 def pagina_cola():
     return send_from_directory(AQUI / "static", "cola.html")

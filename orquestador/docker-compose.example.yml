@@ -6,6 +6,8 @@ services:
     # web de la cola (web.py, puerto 8801): solo por un proxy con login (aquí, la red de SWAG)
     networks:
       - swag
+    ports:
+      - "127.0.0.1:8803:8801"   # web.py, para la pestaña «Conversión» de la web (TDARR_WEB_URL); ajusta la IP a donde la vea la web
     environment:
       - PYTHONUNBUFFERED=1
       - RETENTION_DAYS=30

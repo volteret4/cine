@@ -67,12 +67,15 @@ h2 small { color:var(--mute); font-weight:500; font-size:13px; }
 details summary { cursor:pointer; color:var(--mute); margin:20px 0 8px; }
 #log { font:12px/1.5 ui-monospace, monospace; color:var(--mute); white-space:pre-wrap; }
 @media (max-width:700px) { .item { grid-template-columns:44px 1fr; } .item .acc { grid-column:1/-1; justify-content:flex-start; } .item img { width:44px; height:64px; } }
+nav.pestañas { display:flex; gap:4px; padding:4px; border-radius:999px; background:var(--chip); }
+nav.pestañas a { padding:6px 14px; border-radius:999px; color:var(--mute); text-decoration:none; font-weight:700; font-size:15px; white-space:nowrap; }
+nav.pestañas a:hover { color:var(--tx); }
+nav.pestañas a.on { background:var(--panel); color:var(--tx); box-shadow:var(--sombra); }
 </style>
 </head>
 <body>
 <header>
-  <h1>🍿 Cola</h1>
-  <a href="./">🎬 Películas</a>
+  <nav class="pestañas"><a href="./">🎬 Biblioteca</a><a href="cola" class="on">🍿 Cola y comidas</a><a href="tdarr/">⚙️ Conversión</a></nav>
   <div class="estado" id="estado">…</div>
   <span class="estado" id="trakt" style="flex:0 1 auto"></span>
   <button id="pasada" title="Leer Obsidian y Kodi, mirar el tracker, descargar lo que falte y rehacer la propuesta">Pasada ahora</button>

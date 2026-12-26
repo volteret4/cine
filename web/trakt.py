@@ -61,10 +61,11 @@ class Trakt:
             if r.status_code == 429:
                 espera += 2
             elif r.status_code != 400:              # 400 = aún no; 404/409/410/418 = no va a llegar
-                self.error = {418: "denegado"}.get(r.status_code, f"Trakt respondió {r.status_code}")
+                self.error = {410: "el código caducó: vuelve a conectar", 418: "denegado en Trakt"}.get(
+                    r.status_code, f"Trakt respondió {r.status_code}")
                 break
         else:
-            self.error = "el código caducó"
+            self.error = "el código caducó: vuelve a conectar"
         self.conectando = None
 
     def _refrescar(self, t):

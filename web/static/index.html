@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Películas</title>
+<style>
+/* Solo aspecto: la maquetación y los selectores no cambian. */
+:root {
+  color-scheme: light dark;
+  --bg:#f5f4f2; --panel:#ffffff; --panel2:#faf9f7; --tx:#1a1715; --mute:#6f6a65; --borde:#e6e2dd;
+  --ac:#ea580c; --ac2:#db2777; --ok:#16a34a; --err:#dc2626; --chip:#efece8;
+  --sombra:0 1px 2px rgba(20,16,12,.06), 0 1px 3px rgba(20,16,12,.08);
+  --sombra-alta:0 18px 40px -16px rgba(20,16,12,.45);
+  --fuente:"Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0c0c0e; --panel:#151518; --panel2:#1b1b1f; --tx:#ececee; --mute:#9a9aa3; --borde:#26262b;
+    --ac:#fb923c; --ac2:#f472b6; --ok:#4ade80; --err:#f87171; --chip:#222227;
+    --sombra:0 1px 2px rgba(0,0,0,.5); --sombra-alta:0 22px 50px -18px rgba(0,0,0,.9); }
+}
+* { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--borde) transparent; }
+html { accent-color:var(--ac); }
+body { margin:0; font:15px/1.5 var(--fuente); -webkit-font-smoothing:antialiased; background:var(--bg); color:var(--tx); }
+::selection { background:var(--ac); color:#fff; }
+header { display:flex; gap:12px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--borde);
+  background:color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter:saturate(1.6) blur(16px); -webkit-backdrop-filter:saturate(1.6) blur(16px);
+  position:sticky; top:0; z-index:3; flex-wrap:wrap; }
+header h1 { font-size:20px; font-weight:800; letter-spacing:-.025em; margin:0; }
+.estado { font-size:13px; color:var(--mute); flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.punto { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--err); margin-right:6px; box-shadow:0 0 0 3px color-mix(in srgb, var(--err) 22%, transparent); }
+.punto.ok { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+button, select, input { font:inherit; color:var(--tx); }
+button { background:var(--panel); border:1px solid var(--borde); border-radius:10px; padding:6px 13px; cursor:pointer; font-weight:500; box-shadow:var(--sombra);
+  transition:border-color .15s, background .15s, transform .1s, filter .15s; }
+button:hover { border-color:color-mix(in srgb, var(--ac) 55%, var(--borde)); }
+button:active { transform:translateY(1px); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline:none; border-color:var(--ac); box-shadow:0 0 0 3px color-mix(in srgb, var(--ac) 28%, transparent); }
+button.pri { background:linear-gradient(135deg, var(--ac), var(--ac2)); color:#fff; border-color:transparent; }
+button.pri:hover { filter:brightness(1.08); }
+select, input[type=search], input[type=number] { background:var(--panel2); border:1px solid var(--borde); border-radius:10px; padding:6px 10px; transition:border-color .15s, box-shadow .15s; }
+select { cursor:pointer; }
+#filtros { padding:12px 20px; display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; border-bottom:1px solid var(--borde); background:var(--panel); }
+#q { flex:1 1 260px; min-width:180px; padding:8px 14px; border-radius:999px; }
+.seg { display:inline-flex; gap:2px; padding:3px; background:var(--chip); border-radius:999px; }
+.seg button { border:0; border-radius:999px; background:transparent; box-shadow:none; color:var(--mute); padding:4px 12px; }
+.seg button:hover { color:var(--tx); }
+.seg button.on { background:var(--panel); color:var(--tx); box-shadow:var(--sombra); }
+label.peq { font-size:13px; color:var(--mute); display:inline-flex; gap:6px; align-items:center; }
+input[type=number] { width:80px; font-variant-numeric:tabular-nums; }
+#generos { padding:12px 20px 0; display:flex; flex-wrap:wrap; gap:6px; }
+.chip { font-size:13px; padding:3px 11px; border-radius:999px; background:var(--chip); border:1px solid transparent; cursor:pointer; user-select:none; transition:background .15s, border-color .15s; }
+.chip:hover { border-color:color-mix(in srgb, var(--ac) 45%, transparent); }
+.chip.on { background:linear-gradient(135deg, var(--ac), var(--ac2)); color:#fff; }
+.chip small { opacity:.65; margin-left:3px; font-variant-numeric:tabular-nums; }
+#resumen { padding:10px 20px; font-size:13px; color:var(--mute); }
+#lista { padding:0 20px 40px; }
+h3.grupo { margin:26px 0 12px; font-size:18px; font-weight:700; letter-spacing:-.015em; border-bottom:1px solid var(--borde); padding-bottom:6px; }
+.rejilla { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:18px; }
+.peli { cursor:pointer; background:var(--panel); border-radius:12px; overflow:hidden; border:1px solid var(--borde); display:flex; flex-direction:column; box-shadow:var(--sombra);
+  transition:transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s, border-color .2s; }
+.peli:hover { transform:translateY(-4px); box-shadow:var(--sombra-alta); border-color:color-mix(in srgb, var(--ac) 45%, var(--borde)); }
+.peli .img { aspect-ratio:2/3; background:var(--chip); position:relative; isolation:isolate; overflow:hidden; }
+.peli img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease; }
+.peli:hover img { transform:scale(1.04); }
+.peli .sin { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:10px; color:var(--mute); font-size:13px; }
+.peli .nota, .peli .clase { position:absolute; top:7px; background:rgba(10,10,12,.62); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#fff; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; }
+.peli .nota { right:7px; font-variant-numeric:tabular-nums; } .peli .clase { left:7px; }
+.peli .copias { position:absolute; bottom:7px; right:7px; background:linear-gradient(135deg, var(--ac), var(--ac2)); color:#fff; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; }
+.peli .aviso { position:absolute; bottom:7px; left:7px; background:#d97706; color:#fff; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; }
+.peli .txt { padding:8px 10px 10px; }
+.peli b { display:block; font-size:14px; font-weight:600; line-height:1.3; }
+.peli span { font-size:12px; color:var(--mute); }
+#tabla { width:100%; border-collapse:separate; border-spacing:0; font-size:14px; background:var(--panel); border:1px solid var(--borde); border-radius:12px; overflow:hidden; }
+#tabla th { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); background:var(--panel2); }
+#tabla td, #tabla th { padding:8px 12px; border-bottom:1px solid var(--borde); text-align:left; }
+#tabla tbody tr:last-child td { border-bottom:0; }
+#tabla tr { cursor:pointer; } #tabla tbody tr:hover { background:color-mix(in srgb, var(--ac) 8%, transparent); }
+/* ficha */
+#capa { position:fixed; inset:0; background:rgba(8,8,10,.55); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); display:none; z-index:5; overflow:auto; padding:36px 12px; }
+#capa.on { display:block; animation:aparece .18s ease-out; }
+@keyframes aparece { from { opacity:0; } to { opacity:1; } }
+@keyframes sube { from { opacity:0; transform:translateY(14px) scale(.99); } to { opacity:1; transform:none; } }
+#ficha { max-width:920px; margin:0 auto; background:var(--panel); border-radius:18px; overflow:hidden; position:relative; box-shadow:0 30px 80px -20px rgba(0,0,0,.6); border:1px solid var(--borde); }
+#capa.on #ficha { animation:sube .25s cubic-bezier(.2,.8,.2,1); }
+#ficha .fondo { height:240px; background-size:cover; background-position:center 25%; position:relative; }
+#ficha .fondo::after { content:""; position:absolute; inset:0; background:linear-gradient(to bottom, transparent 40%, var(--panel)); }
+#ficha .cuerpo { padding:16px 24px 26px; }
+#ficha .cab { display:flex; gap:20px; }
+#ficha .cab img { width:170px; border-radius:10px; margin-top:-120px; position:relative; box-shadow:var(--sombra-alta); align-self:flex-start; background:var(--chip); }
+#ficha h2 { margin:0; font-size:28px; font-weight:800; letter-spacing:-.03em; line-height:1.15; }
+#ficha .mute, .mute { color:var(--mute); font-size:13px; }
+#ficha .lema { font-style:italic; color:var(--mute); }
+#ficha .sinopsis { white-space:pre-wrap; margin:14px 0; line-height:1.65; }
+#ficha dl { display:grid; grid-template-columns:max-content 1fr; gap:6px 16px; margin:12px 0; font-size:14px; }
+#ficha dt { color:var(--mute); }
+#ficha dd { margin:0; }
+.reparto { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:14px; }
+.reparto span small { color:var(--mute); }
+#cerrar { position:absolute; top:12px; right:12px; z-index:2; background:rgba(10,10,12,.5); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#fff; border:1px solid rgba(255,255,255,.15); font-size:18px; width:36px; height:36px; padding:0; border-radius:50%; box-shadow:none; }
+#cerrar:hover { background:rgba(10,10,12,.75); }
+.copia { border:1px solid var(--borde); border-radius:12px; padding:12px 14px; margin:12px 0; background:var(--panel2); }
+.copia pre { white-space:pre-wrap; font:inherit; font-size:13px; color:var(--mute); margin:6px 0; max-height:140px; overflow:auto; }
+.archivo { display:flex; gap:10px; align-items:center; font-size:14px; padding:4px 0; flex-wrap:wrap; }
+.archivo .n { flex:1; min-width:200px; word-break:break-all; }
+.calidad { display:inline-flex; flex-wrap:wrap; gap:4px; }
+.calidad span { font-size:12px; font-weight:500; padding:1px 8px; border-radius:999px; background:var(--chip); }
+.dudosa { background:#fef3c7; color:#78350f; border:1px solid #fcd34d; border-radius:10px; padding:8px 12px; font-size:14px; margin:10px 0; }
+@media (prefers-color-scheme: dark) { .dudosa { background:rgba(245,158,11,.12); color:#fcd34d; border-color:rgba(245,158,11,.3); } }
+#corregir { margin-top:18px; border-top:1px solid var(--borde); padding-top:14px; }
+#cands { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; margin-top:10px; }
+.cand { display:flex; gap:10px; border:1px solid var(--borde); border-radius:10px; padding:7px; cursor:pointer; font-size:13px; background:var(--panel2); transition:border-color .15s, transform .15s; }
+.cand:hover { border-color:var(--ac); transform:translateY(-1px); }
+.cand img { width:46px; height:69px; object-fit:cover; background:var(--chip); border-radius:6px; }
+#trabajos { position:fixed; right:14px; bottom:14px; width:340px; max-width:calc(100vw - 28px); z-index:4; font-size:13px; }
+.trab { background:color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--borde); border-radius:12px; padding:9px 12px; margin-top:8px; box-shadow:var(--sombra-alta); }
+.barra { height:5px; background:var(--chip); border-radius:999px; margin-top:6px; overflow:hidden; }
+.barra i { display:block; height:100%; background:linear-gradient(90deg, var(--ac), var(--ac2)); border-radius:999px; transition:width .4s ease; }
+a { color:var(--ac); text-underline-offset:2px; }
+[hidden] { display:none !important; }
+.peli.es-nueva { border-color:color-mix(in srgb, var(--ac) 60%, var(--borde)); box-shadow:0 0 0 1px color-mix(in srgb, var(--ac) 45%, transparent), var(--sombra); }
+i.nuevo { display:inline-block; font-style:normal; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#fff;
+  background:linear-gradient(135deg, var(--ac), var(--ac2)); padding:1px 7px; border-radius:999px; margin:0 0 3px; vertical-align:1px; }
+#resumen a { font-weight:600; }
+.torrent { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; font-size:14px; }
+.version { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--borde); font-size:14px; }
+.version:first-child { border-top:0; }
+.version .n { flex:1; min-width:240px; word-break:break-word; }
+.version.en-grupo .n::after { content:"en el grupo"; margin-left:8px; font-size:11px; padding:1px 7px; border-radius:999px; background:var(--chip); color:var(--mute); }
+.ok-txt { color:var(--ok); font-size:13px; }
+@media (max-width:700px) {
+  header, #filtros { padding:8px 12px; } #lista { padding:0 12px 30px; } #generos { padding:10px 12px 0; } #resumen { padding:8px 12px; }
+  .rejilla { grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:12px; }
+  #capa { padding:0; } #ficha { border-radius:0; min-height:100vh; border:0; }
+  #ficha .fondo { height:160px; } #ficha .cab { flex-direction:column; } #ficha .cab img { width:120px; margin-top:-90px; }
+  #ficha .cuerpo { padding:12px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before { transition:none !important; animation:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Películas</h1>
+  <a href="cola" style="color:var(--mute);text-decoration:none;font-weight:600" title="Recomendaciones, descargas y comida y cena">🍿 Cola</a>
+  <div class="estado" id="estado">…</div>
+  <button id="visto" title="Todo lo que hay ahora pasa a visto; lo que llegue después saldrá como nuevo">Marcar todo como visto</button>
+  <button id="antiguos" hidden title="Leer otro tramo de mensajes más antiguos del grupo">Más antiguos</button>
+  <button id="base" title="Cuánto ocupa la base de datos y reducirla">Base de datos</button>
+  <button id="actualizar" title="Leer los mensajes nuevos del grupo">Actualizar</button>
+</header>
+<div id="filtros">
+  <input type="search" id="q" placeholder="Buscar título, director, actor…" autofocus>
+  <div class="seg" id="clase">
+    <button data-v="" class="on">Todo</button><button data-v="pelicula">Películas</button><button data-v="serie">Series</button><button data-v="documental">Documentales</button>
+  </div>
+  <label class="peq">Año <input type="number" id="desde" placeholder="desde" min="1890" max="2100"> – <input type="number" id="hasta" placeholder="hasta" min="1890" max="2100"></label>
+  <label class="peq">Nota ≥ <input type="number" id="nota" min="0" max="10" step="0.5" style="width:62px"></label>
+  <label class="peq">Orden
+    <select id="orden">
+      <option value="cuando">Añadidas al grupo</option>
+      <option value="año">Año (nuevas primero)</option>
+      <option value="año+">Año (antiguas primero)</option>
+      <option value="titulo">Título</option>
+      <option value="nota">Nota</option>
+      <option value="duracion">Duración</option>
+    </select>
+  </label>
+  <label class="peq">Agrupar
+    <select id="agrupar">
+      <option value="">No</option>
+      <option value="genero">Por género</option>
+      <option value="decada">Por década</option>
+      <option value="año">Por año</option>
+      <option value="clase">Por tipo</option>
+      <option value="direccion">Por director</option>
+    </select>
+  </label>
+  <label class="peq">Ver
+    <select id="ver"><option value="rejilla">Carteles</option><option value="tabla">Lista</option></select>
+  </label>
+  <label class="peq">Mostrar
+    <select id="revisar">
+      <option value="">Todas</option>
+      <option value="nuevas">Solo nuevas</option>
+      <option value="dudosas">Fichas dudosas</option>
+      <option value="sin">Sin ficha de TMDB</option>
+    </select>
+  </label>
+</div>
+<div id="generos"></div>
+<div id="resumen"></div>
+<div id="lista"></div>
+<div id="capa"><div id="ficha"></div></div>
+<div id="trabajos"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const CLASES = {pelicula: "Película", serie: "Serie", documental: "Documental"};
+let todas = [], estado = {}, generosSel = new Set(), clase = "", abierta = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tam = b => b >= 1e9 ? (b/1e9).toFixed(1) + " GB" : (b/1e6).toFixed(0) + " MB";
+const dur = m => m ? (m >= 60 ? `${Math.floor(m/60)} h ${m%60} min` : `${m} min`) : "";
+const norma = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+async function api(url, opt) {
+  const r = await fetch(url, opt);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+// ------------------------------------------------------------ estado
+async function verEstado() {
+  try { estado = await api("/api/estado"); } catch (e) { $("#estado").textContent = e.message; return; }
+  const t = estado.telegram, l = estado.lectura, m = estado.tmdb;
+  let s = `<span class="punto ${t.ok ? "ok" : ""}"></span>${esc(t.texto)}`;
+  if (l.estado === "leyendo") s += ` · leyendo el grupo… ${esc(l.fase)}`;
+  else if (l.estado === "error") s += ` · error al leer: ${esc(l.fase)}`;
+  else if (l.fin) s += ` · leído ${esc(l.fin)}`;
+  const g = l.grupo || {};
+  if (g.empezado && !g.completo) s += ` · ${g.revisados} de ${g.total ?? "?"} mensajes del grupo`;
+  $("#antiguos").hidden = !(g.empezado && !g.completo) || l.estado === "leyendo";
+  if (g.tramo) $("#antiguos").textContent = `Más antiguos (+${g.tramo})`;
+  if (!m.activo) s += " · ⚠ falta la clave de TMDB";
+  else {
+    s += ` · TMDB ${m.con_ficha}/${m.total}`;
+    if (m.buscando) s += ` (buscando «${esc(m.buscando)}»)`;
+    if (m.error) s += ` · ⚠ ${esc(m.error)}`;
+  }
+  $("#estado").innerHTML = s;
+  $("#estado").title = $("#estado").textContent;
+}
+
+$("#visto").onclick = async () => {
+  const n = todas.filter(p => p.nueva).length;
+  if (!confirm(n ? `¿Marcar como vistas las ${n} nuevas? A partir de ahora solo saldrá como nueva lo que llegue después.` : "¿Marcar todo como visto?")) return;
+  try { await api("/api/visto", {method: "POST"}); } catch (e) { alert(e.message); return; }
+  if ($("#revisar").value === "nuevas") { $("#revisar").value = ""; guardarFiltros(); }
+  await verEstado(); await cargar();
+};
+$("#antiguos").onclick = async e => {
+  await api("/api/actualizar?antiguos=1", {method: "POST"});
+  verEstado();
+};
+$("#actualizar").onclick = async e => {
+  await api("/api/actualizar", {method: "POST"});
+  verEstado();
+  e.target.disabled = true; setTimeout(() => e.target.disabled = false, 5000);
+};
+
+// ------------------------------------------------------------ catálogo
+async function cargar() {
+  try { todas = await api("/api/peliculas"); } catch (e) { $("#lista").textContent = e.message; return; }
+  for (const p of todas) p._q = norma([p.titulo, p.original, p.titulo_pie, ...p.direccion, ...p.reparto].join(" "));
+  pintarGeneros();
+  pintar();
+}
+
+function pintarGeneros() {
+  const n = {};
+  for (const p of todas) if (!clase || p.clase === clase) for (const g of p.generos) n[g] = (n[g] || 0) + 1;
+  const gs = Object.keys(n).sort((a, b) => a.localeCompare(b, "es"));
+  $("#generos").innerHTML = gs.map(g => `<span class="chip ${generosSel.has(g) ? "on" : ""}" data-g="${esc(g)}">${esc(g)}<small>${n[g]}</small></span>`).join("")
+    + (generosSel.size ? ` <span class="chip" data-g="">✕ quitar géneros</span>` : "");
+}
+
+$("#generos").onclick = e => {
+  const c = e.target.closest(".chip"); if (!c) return;
+  const g = c.dataset.g;
+  if (!g) generosSel.clear(); else generosSel.has(g) ? generosSel.delete(g) : generosSel.add(g);
+  pintarGeneros(); pintar();
+};
+
+$("#clase").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  clase = b.dataset.v;
+  for (const x of $("#clase").children) x.classList.toggle("on", x === b);
+  pintarGeneros(); pintar();
+};
+
+for (const id of ["q", "desde", "hasta", "nota", "orden", "agrupar", "ver", "revisar"])
+  $("#" + id).addEventListener("input", () => { guardarFiltros(); pintar(); });
+
+function filtradas() {
+  const q = norma($("#q").value).trim().split(/\s+/).filter(Boolean);
+  const desde = +$("#desde").value || 0, hasta = +$("#hasta").value || 9999, nota = +$("#nota").value || 0;
+  const rev = $("#revisar").value;
+  return todas.filter(p =>
+    (!clase || p.clase === clase) &&
+    q.every(w => p._q.includes(w)) &&
+    [...generosSel].every(g => p.generos.includes(g)) &&
+    (!desde && hasta === 9999 || (p.año && p.año >= desde && p.año <= hasta)) &&
+    (!nota || (p.nota || 0) >= nota) &&
+    (!rev || (rev === "nuevas" ? p.nueva : rev === "dudosas" ? p.dudosa : !p.tmdb)));
+}
+
+function ordenar(l) {
+  const o = $("#orden").value, tit = (a, b) => a.titulo.localeCompare(b.titulo, "es");
+  const f = {
+    cuando: (a, b) => b.cuando.localeCompare(a.cuando),
+    "año": (a, b) => (b.año || 0) - (a.año || 0) || tit(a, b),
+    "año+": (a, b) => (a.año || 9999) - (b.año || 9999) || tit(a, b),
+    titulo: tit,
+    nota: (a, b) => (b.nota || 0) - (a.nota || 0) || (b.votos - a.votos),
+    duracion: (a, b) => (b.duracion || 0) - (a.duracion || 0),
+  }[o];
+  return l.sort(f);
+}
+
+function grupos(l) {
+  const a = $("#agrupar").value;
+  if (!a) return [["", l]];
+  const m = new Map();
+  const meter = (k, p) => { if (!m.has(k)) m.set(k, []); m.get(k).push(p); };
+  for (const p of l) {
+    if (a === "genero") (p.generos.length ? p.generos : ["Sin género"]).forEach(g => meter(g, p));
+    else if (a === "decada") meter(p.año ? `Años ${Math.floor(p.año / 10) * 10}` : "Sin año", p);
+    else if (a === "año") meter(p.año ? String(p.año) : "Sin año", p);
+    else if (a === "clase") meter(CLASES[p.clase] || p.clase, p);
+    else if (a === "direccion") (p.direccion.length ? p.direccion.slice(0, 2) : ["Sin director"]).forEach(d => meter(d, p));
+  }
+  let ks = [...m.keys()];
+  if (a === "decada" || a === "año") ks.sort((x, y) => y.localeCompare(x));
+  else if (a === "direccion") ks.sort((x, y) => m.get(y).length - m.get(x).length || x.localeCompare(y, "es"));
+  else ks.sort((x, y) => x.localeCompare(y, "es"));
+  return ks.map(k => [k, m.get(k)]);
+}
+
+function cartel(p) {
+  const img = p.poster || (p.foto ? `/api/foto/${p.foto}` : "");
+  const n = p.copias.length;
+  return `<div class="peli${p.nueva ? " es-nueva" : ""}" data-id="${p.id}">
+    <div class="img">${img ? `<img loading="lazy" src="${esc(img)}" alt="" onerror="this.remove()">` : ""}
+      <div class="sin" style="z-index:-1">${esc(p.titulo)}</div>
+      ${p.nota ? `<span class="nota">★ ${p.nota}</span>` : ""}
+      ${p.clase !== "pelicula" ? `<span class="clase">${CLASES[p.clase]}</span>` : ""}
+      ${n > 1 ? `<span class="copias">${n} copias</span>` : ""}
+      ${!p.tmdb ? `<span class="aviso">sin ficha</span>` : p.dudosa ? `<span class="aviso">¿es esta?</span>` : ""}
+    </div>
+    <div class="txt">${p.nueva ? `<i class="nuevo">nueva</i>` : ""}<b>${esc(p.titulo)}</b><span>${p.año || ""}${p.generos.length ? " · " + esc(p.generos.slice(0, 2).join(", ")) : ""}</span></div>
+  </div>`;
+}
+
+function fila(p) {
+  return `<tr data-id="${p.id}"><td>${p.nueva ? `<i class="nuevo">nueva</i> ` : ""}<b>${esc(p.titulo)}</b>${p.original && p.original !== p.titulo ? ` <span class="mute">${esc(p.original)}</span>` : ""}</td>
+    <td>${p.año || ""}</td><td>${CLASES[p.clase] || ""}</td><td>${esc(p.generos.join(", "))}</td><td>${esc(p.direccion.join(", "))}</td>
+    <td>${p.nota ? "★ " + p.nota : ""}</td><td>${dur(p.duracion)}</td><td>${p.copias.length > 1 ? p.copias.length + " copias" : ""}</td></tr>`;
+}
+
+function pintar() {
+  const l = ordenar(filtradas());
+  const total = todas.length;
+  const nuevas = todas.filter(p => p.nueva).length;
+  $("#resumen").innerHTML = `${l.length} de ${total}` + (nuevas ? ` · <a href="#" id="ver_nuevas">${nuevas} nuevas</a>` : " · nada nuevo")
+    + (estado.visto?.fecha ? ` <span title="Última vez que marcaste todo como visto">(visto ${esc(estado.visto.fecha)})</span>` : "")
+    + (generosSel.size ? ` · géneros: ${esc([...generosSel].join(" + "))}` : "");
+  if ($("#ver_nuevas")) $("#ver_nuevas").onclick = e => { e.preventDefault(); $("#revisar").value = "nuevas"; guardarFiltros(); pintar(); };
+  const tabla = $("#ver").value === "tabla";
+  let html = "";
+  for (const [g, ps] of grupos(l)) {
+    if (g) html += `<h3 class="grupo">${esc(g)} <span class="mute">${ps.length}</span></h3>`;
+    html += tabla
+      ? `<table id="tabla"><thead><tr><th>Título</th><th>Año</th><th>Tipo</th><th>Géneros</th><th>Dirección</th><th>Nota</th><th>Duración</th><th></th></tr></thead><tbody>${ps.map(fila).join("")}</tbody></table>`
+      : `<div class="rejilla">${ps.map(cartel).join("")}</div>`;
+  }
+  $("#lista").innerHTML = html || `<p class="mute">${total ? "Nada con esos filtros." : "Aún no hay nada: pulsa «Actualizar» o espera a que se lea el grupo."}</p>`;
+}
+
+$("#lista").onclick = e => {
+  const x = e.target.closest("[data-id]");
+  if (x) abrir(+x.dataset.id);
+};
+
+// ------------------------------------------------------------ ficha
+async function abrir(id, sinHistoria) {
+  abierta = id;
+  $("#capa").classList.add("on");
+  $("#ficha").innerHTML = `<div class="cuerpo">Cargando…</div>`;
+  if (!sinHistoria) history.pushState({id}, "", "#" + id);
+  let f;
+  try { f = await api(`/api/fichas/${id}`); } catch (e) { $("#ficha").innerHTML = `<div class="cuerpo">${esc(e.message)}</div>`; return; }
+  pintarFicha(f);
+}
+
+function cerrar() {
+  $("#capa").classList.remove("on");
+  abierta = null;
+  if (location.hash) history.pushState({}, "", location.pathname);
+}
+
+window.onpopstate = () => {
+  const id = +location.hash.slice(1);
+  if (id) abrir(id, true); else { $("#capa").classList.remove("on"); abierta = null; }
+};
+$("#capa").onclick = e => { if (e.target.id === "capa") cerrar(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && abierta) cerrar(); });
+
+function pintarFicha(f) {
+  const d = f.datos, p = f.pie;
+  const poster = d?.poster || (f.foto ? `/api/foto/${f.foto}` : "");
+  const foto = f.foto ? `/api/foto/${f.foto}` : "";
+  let h = `<button id="cerrar" title="Cerrar (Esc)">✕</button>`;
+  const fondo = d?.fondo || foto;
+  h += `<div class="fondo" style="${fondo ? `background-image:url('${esc(fondo)}')` : "height:120px"}"></div><div class="cuerpo"><div class="cab">`;
+  if (poster) h += `<img src="${esc(poster)}" alt="" onerror="this.style.visibility='hidden'">`;
+  h += `<div style="flex:1;min-width:0">`;
+  if (d) {
+    h += `<h2>${esc(d.titulo)} ${d.año ? `<span class="mute" style="font-size:18px">(${d.año})</span>` : ""}</h2>`;
+    if (d.original && d.original !== d.titulo) h += `<div class="mute">${esc(d.original)}</div>`;
+    if (d.lema) h += `<div class="lema">${esc(d.lema)}</div>`;
+    h += `<div style="margin-top:6px">${d.nota ? `<b>★ ${d.nota}</b> <span class="mute">(${d.votos} votos)</span> · ` : ""}${CLASES[d.clase]}${d.duracion ? " · " + dur(d.duracion) : ""}${d.temporadas ? ` · ${d.temporadas} temporadas, ${d.episodios} episodios` : ""}</div>`;
+    h += `<div class="calidad" style="margin-top:6px">${d.generos.map(g => `<span>${esc(g)}</span>`).join("")}</div>`;
+  } else {
+    h += `<h2>${esc(p.titulo || "Sin título")} ${p.año ? `<span class="mute" style="font-size:18px">(${p.año})</span>` : ""}</h2>`;
+    h += `<div class="dudosa">${f.estado_tmdb === "pendiente" ? (estado.tmdb?.activo ? "Aún no se ha buscado en TMDB." : "Falta la clave de TMDB en el .env.") : "No se ha encontrado en TMDB: búscala abajo a mano."}</div>`;
+  }
+  h += `</div></div>`;
+  if (d?.dudosa) h += `<div class="dudosa">El título del pie («${esc(p.titulo)}»${p.año ? ", " + p.año : ""}) no coincide del todo: ¿es esta? Si no, corrígela abajo.</div>`;
+  if (d) {
+    if (d.sinopsis) h += `<div class="sinopsis">${esc(d.sinopsis)}</div>`;
+    h += `<dl>`;
+    if (d.direccion.length) h += `<dt>${d.tipo_tmdb === "tv" ? "Creación" : "Dirección"}</dt><dd>${d.direccion.map(x => `<a href="#" data-buscar="${esc(x)}">${esc(x)}</a>`).join(", ")}</dd>`;
+    if (d.guion.length) h += `<dt>Guion</dt><dd>${esc(d.guion.join(", "))}</dd>`;
+    if (d.paises.length) h += `<dt>País</dt><dd>${esc(d.paises.join(", "))}${d.idioma ? ` · idioma original: ${esc(d.idioma)}` : ""}</dd>`;
+    if (d.fecha) h += `<dt>Estreno</dt><dd>${esc(d.fecha)}</dd>`;
+    h += `<dt>Enlaces</dt><dd><a href="${esc(d.url)}" target="_blank" rel="noopener">TMDB</a>${d.imdb ? ` · <a href="https://www.imdb.com/title/${esc(d.imdb)}/" target="_blank" rel="noopener">IMDb</a>` : ""}</dd>`;
+    h += `</dl>`;
+    if (d.reparto.length) h += `<div class="mute">Reparto</div><div class="reparto">${d.reparto.map(r => `<span><a href="#" data-buscar="${esc(r.nombre)}">${esc(r.nombre)}</a>${r.papel ? ` <small>${esc(r.papel)}</small>` : ""}</span>`).join("")}</div>`;
+  }
+  h += `<h3 style="margin:18px 0 4px">En el grupo ${f.copias.length > 1 ? `<span class="mute">${f.copias.length} copias</span>` : ""}</h3>`;
+  for (const c of f.copias) {
+    h += `<div class="copia"><div><b>${esc(c.titulo_pie)}</b> <span class="mute">${esc(c.cuando)}</span> `;
+    h += `<span class="calidad">${c.calidad.map(q => `<span>${esc(q)}</span>`).join("")}</span>`;
+    if (c.enlace) h += ` · <a href="${esc(c.enlace)}" target="_blank" rel="noopener">abrir en Telegram</a>`;
+    h += `</div>`;
+    if (c.texto) h += `<pre>${esc(c.texto)}</pre>`;
+    if (c.torrent) h += `<div class="torrent">${botonTorrent(c.torrent.id, c.torrent.guardado)}
+      <a href="${esc(c.torrent.enlace)}" target="_blank" rel="noopener">ver en ${esc(estado.torrents?.tracker || "el tracker")}</a></div>`;
+    else if (!c.archivos.length) h += `<div class="mute">Sin vídeos detrás de la foto.</div>`;
+    for (const a of c.archivos) {
+      h += `<div class="archivo"><span class="n">${a.tipo === "video" ? "🎞️" : "📦"} ${esc(a.nombre)}</span><span class="mute">${tam(a.bytes)}${a.duracion ? " · " + dur(Math.round(a.duracion / 60)) : ""}${a.alto ? " · " + a.alto + "p" : ""}</span>`;
+      if (a.enlace) h += `<a href="${esc(a.enlace)}" target="_blank" rel="noopener">Telegram</a>`;
+      if (a.descargado) h += `<span class="mute" title="${esc(a.descargado)}">✓ descargado</span>`;
+      else if (estado.descargas) h += `<button data-bajar="${c.id}" data-archivo="${a.id}">Descargar</button>`;
+      h += `</div>`;
+    }
+    if (estado.descargas && c.archivos.length > 1) h += `<button data-bajar="${c.id}" style="margin-top:6px">Descargar todo (${c.archivos.length})</button>`;
+    h += `</div>`;
+  }
+  const tids = f.copias.map(c => c.torrent?.id).filter(Boolean);
+  if (d && estado.torrents?.activo) h += `<h3 style="margin:18px 0 4px">En ${esc(estado.torrents.tracker)}</h3>
+    <div id="versiones"><button id="ver_versiones">Ver todas las versiones en el tracker</button>
+    <span class="mute">${tids.length > 1 ? `Arriba están las ${tids.length} del grupo; aquí salen todas las que tiene el tracker.` : "Puede haber otros formatos que no han pasado por el grupo."}</span></div>`;
+  h += `<div id="corregir"><b>¿No es esta película?</b> <span class="mute">Busca la buena en TMDB (también vale pegar «movie/123» o «tv/123» de la dirección de TMDB).</span>
+    <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
+      <input type="search" id="cq" value="${esc(p.titulo)}" style="flex:1;min-width:200px"><button id="cbuscar" class="pri">Buscar</button>
+      <button id="cnada" title="No está en TMDB: dejar de buscarla">No está en TMDB</button>
+      ${d?.manual ? `<button id="cauto" title="Olvidar la corrección y buscar otra vez sola">Volver a la automática</button>` : ""}
+    </div><div id="cands"></div></div>`;
+  h += `</div>`;
+  $("#ficha").innerHTML = h;
+  $("#cerrar").onclick = cerrar;
+  $("#cbuscar").onclick = () => candidatos(f);
+  $("#cq").onkeydown = e => { if (e.key === "Enter") candidatos(f); };
+  $("#cnada").onclick = () => elegir(f, "nada");
+  if ($("#cauto")) $("#cauto").onclick = () => elegir(f, "");
+  $("#ficha").querySelectorAll("[data-buscar]").forEach(a => a.onclick = e => {
+    e.preventDefault(); $("#q").value = a.dataset.buscar; cerrar(); pintar();
+  });
+  $("#ficha").querySelectorAll("[data-bajar]").forEach(b => b.onclick = () => bajar(+b.dataset.bajar, b.dataset.archivo ? [+b.dataset.archivo] : []));
+  if ($("#ver_versiones")) $("#ver_versiones").onclick = () => verVersiones(d, new Set(tids));
+}
+
+// ------------------------------------------------------------ torrents del tracker
+function botonTorrent(tid, guardado) {
+  if (guardado) return `<span class="ok-txt" title="${esc(guardado)}">✓ .torrent guardado</span>`;
+  const t = estado.torrents || {};
+  if (!t.activo) return `<span class="mute">Para bajar el .torrent: HDO_TOKEN en el .env</span>`;
+  if (!t.carpeta) return `<span class="mute">Para bajar el .torrent: PELIS_TORRENTS en el .env</span>`;
+  return `<button class="pri" data-torrent="${tid}">Guardar .torrent</button>`;
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-torrent]"); if (!b) return;
+  b.disabled = true; b.textContent = "Guardando…";
+  try {
+    const r = await api(`/api/tracker/${b.dataset.torrent}/guardar`, {method: "POST"});
+    b.outerHTML = `<span class="ok-txt" title="${esc(r.ruta)}">✓ .torrent guardado</span>`;
+  } catch (err) { b.disabled = false; b.textContent = "Guardar .torrent"; alert(err.message); }
+});
+
+async function verVersiones(d, delGrupo) {
+  $("#versiones").innerHTML = "Buscando en el tracker…";
+  let l;
+  try { l = await api(`/api/tracker/tmdb/${d.tipo_tmdb}/${d.id}`); } catch (e) { $("#versiones").textContent = e.message; return; }
+  if (!l.length) { $("#versiones").innerHTML = `<span class="mute">El tracker no tiene nada con este id de TMDB.</span>`; return; }
+  $("#versiones").innerHTML = `<div class="mute">${l.length} versiones, de más a menos peso</div>` + l.map(t => `<div class="version${delGrupo.has(t.id) ? " en-grupo" : ""}">
+    <span class="n"><a href="${esc(t.enlace)}" target="_blank" rel="noopener">${esc(t.nombre)}</a></span>
+    <span class="calidad">${[t.resolucion, t.tipo].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}</span>
+    <span class="mute">${tam(t.bytes)}${t.semillas != null ? ` · ${t.semillas} semillas` : ""}${t.fecha ? " · " + esc(t.fecha) : ""}${t.freeleech && t.freeleech !== "0%" ? " · FL " + esc(t.freeleech) : ""}</span>
+    ${botonTorrent(t.id, t.guardado)}</div>`).join("");
+}
+
+async function candidatos(f) {
+  const q = $("#cq").value.trim();
+  const m = q.match(/(movie|tv)\/(\d+)/);
+  if (m) return elegir(f, `${m[1]}/${m[2]}`);
+  $("#cands").innerHTML = "Buscando…";
+  let l;
+  try { l = await api(`/api/candidatos?q=${encodeURIComponent(q)}&año=${f.pie.año || ""}`); }
+  catch (e) { $("#cands").textContent = e.message; return; }
+  $("#cands").innerHTML = l.length ? l.map(c => `<div class="cand" data-t="${c.tipo}/${c.id}">
+      ${c.poster ? `<img src="${esc(c.poster)}" alt="">` : `<img alt="">`}
+      <div><b>${esc(c.titulo)}</b> ${c.año ? `(${c.año})` : ""} <span class="mute">${c.tipo === "tv" ? "serie" : "película"}</span>
+      ${c.original && c.original !== c.titulo ? `<div class="mute">${esc(c.original)}</div>` : ""}
+      <div class="mute">${esc(c.sinopsis.slice(0, 140))}${c.sinopsis.length > 140 ? "…" : ""}</div></div></div>`).join("") : "Nada.";
+  $("#cands").querySelectorAll(".cand").forEach(x => x.onclick = () => elegir(f, x.dataset.t));
+}
+
+async function elegir(f, t) {
+  $("#cands").innerHTML = "Guardando…";
+  try { await api(`/api/fichas/${f.id}/tmdb`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tmdb: t})}); }
+  catch (e) { $("#cands").textContent = e.message; return; }
+  await cargar();
+  abrir(f.id, true);
+}
+
+// ------------------------------------------------------------ descargas
+async function bajar(ficha, archivos) {
+  try {
+    await api("/api/descargar", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ficha, archivos})});
+    verTrabajos();
+  } catch (e) { alert(e.message); }
+}
+
+async function verTrabajos() {
+  let l = [];
+  try { l = await api("/api/trabajos"); } catch (e) { return; }
+  l = l.slice(0, 4);
+  $("#trabajos").innerHTML = l.map(t => `<div class="trab"><b>${esc(t.titulo)}</b> <span class="mute">${t.estado}${t.fase ? " · " + esc(t.fase) : ""}</span>
+    ${t.estado === "ok" ? `<div class="mute">${esc(t.destino)}</div>` : `<div class="barra"><i style="width:${Math.round(t.progreso * 100)}%"></i></div>`}</div>`).join("");
+  return l.some(t => t.estado === "descargando" || t.estado === "en cola");
+}
+
+// ------------------------------------------------------------ base de datos
+const NOMBRES = {mensajes: "mensajes", tmdb: "fichas de TMDB", manual: "correcciones", descargas: "descargas", torrents: ".torrent"};
+const filasBase = f => Object.entries(NOMBRES).filter(([k]) => k in f).map(([k, t]) => `${f[k]} ${t}`).join(", ");
+$("#base").onclick = () => {
+  const b = estado.base || {mb: 0, mb_datos: 0, filas: {}};
+  abierta = "base";
+  $("#capa").classList.add("on");
+  $("#ficha").innerHTML = `<button id="cerrar" title="Cerrar (Esc)">✕</button><div class="cuerpo" style="padding-top:26px">
+    <h2>Base de datos</h2>
+    <p>Ocupa <b>${b.mb} MB</b>: ${esc(filasBase(b.filas))}.</p>
+    <p class="mute">Para reducirla se borran los mensajes más antiguos y las fichas de TMDB que ya no use ninguno. Las correcciones a mano,
+      las descargas y los .torrent guardados se quedan. Lo más antiguo no se vuelve a leer del grupo (salvo con «Más antiguos»).</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <label class="peq">Dejarla en <input type="number" id="base_mb" min="1" step="1" value="${Math.max(1, Math.floor(b.mb_datos * 0.8))}"> MB</label>
+      <button id="base_probar">Ver qué se borraría</button></div>
+    <div id="base_plan" style="margin-top:12px"></div></div>`;
+  $("#cerrar").onclick = cerrar;
+  $("#base_probar").onclick = () => limpiarBase(true);
+};
+async function limpiarBase(probar) {
+  const mb = +$("#base_mb").value;
+  if (!(mb > 0)) return alert("Pon cuántos MB quieres que ocupe.");
+  $("#base_plan").innerHTML = `<span class="mute">${probar ? "Calculando…" : "Borrando y compactando…"}</span>`;
+  let r;
+  try { r = await api("/api/base/limpiar", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({mb, probar})}); }
+  catch (e) { $("#base_plan").textContent = e.message; return; }
+  const menos = Object.fromEntries(Object.keys(r.antes).map(k => [k, r.antes[k] - r.despues[k]]));
+  if (!probar) { $("#base_plan").innerHTML = `Hecho: borrados ${esc(filasBase(menos))}. Ahora ocupa <b>${r.mb} MB</b>.`; verEstado(); cargar(); return; }
+  if (!r.hasta) { $("#base_plan").innerHTML = `<span class="mute">Ya ocupa menos de ${mb} MB (${r.mb_antes} MB de datos): no hay que borrar nada.</span>`; return; }
+  $("#base_plan").innerHTML = `Se borrarían ${esc(filasBase(menos))}: los mensajes hasta el <b>${esc(r.hasta)}</b>.
+    Quedaría en unos ${r.mb_despues} MB (ahora ${r.mb_antes} MB de datos).
+    <div style="margin-top:10px"><button class="pri" id="base_borrar">Borrar</button></div>`;
+  $("#base_borrar").onclick = () => { if (confirm(`¿Borrar ${filasBase(menos)}? No se puede deshacer.`)) limpiarBase(false); };
+}
+
+// ------------------------------------------------------------ filtros en la URL local
+function guardarFiltros() {
+  const f = {}; for (const id of ["orden", "agrupar", "ver"]) f[id] = $("#" + id).value;
+  localStorage.setItem("pelis-filtros", JSON.stringify(f));
+}
+try { const f = JSON.parse(localStorage.getItem("pelis-filtros") || "{}"); for (const k in f) if ($("#" + k)) $("#" + k).value = f[k]; } catch (e) {}
+
+// ------------------------------------------------------------ arranque
+let leyendo = false;
+async function ciclo() {
+  await verEstado();
+  const ahora = estado.lectura?.estado === "leyendo" || !!estado.tmdb?.buscando;
+  if (leyendo && !ahora) cargar();          // terminó una lectura o una tanda de TMDB
+  leyendo = ahora;
+  const activos = await verTrabajos();
+  setTimeout(ciclo, ahora || activos ? 4000 : 20000);
+}
+cargar().then(() => { const id = +location.hash.slice(1); if (id) abrir(id, true); });
+ciclo();
+setInterval(() => { if (leyendo) cargar(); }, 30000);
+</script>
+</body>
+</html>

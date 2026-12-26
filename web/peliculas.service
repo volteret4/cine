@@ -1,0 +1,14 @@
+[Unit]
+Description=Biblioteca de películas desde un grupo de Telegram
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/cine/web
+# ajusta la ruta del repo y del python (con telethon, flask, requests y pyyaml)
+ExecStart=/usr/bin/python3 %h/cine/web/app.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

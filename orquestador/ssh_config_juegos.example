@@ -1,0 +1,22 @@
+# Config de ssh dedicada para el contenedor tdarr-orchestrator.
+#
+# No podemos usar /root/.ssh/config (montado desde el ~/.ssh de tu usuario en el host):
+# OpenSSH exige que el fichero de config pertenezca al usuario que lo lee y aquí
+# el contenedor corre como root (uid 0) mientras que el fichero montado pertenece
+# a tu usuario (uid 1000) -> "Bad owner or permissions on /root/.ssh/config", ssh lo
+# ignora por completo y la conexión nunca llega a intentarse.
+#
+# Este fichero se copia dentro de la imagen (COPY en el Dockerfile), así que
+# pertenece a root y pasa esa comprobación. Los mismos parámetros que ya usa
+# tu usuario en su ~/.ssh/config para el host "juegos" (Tdarr en docker, desde 2026-12;
+# antes era Proxmox, en la misma IP con el puerto 2288).
+Host juegos
+    HostName 192.168.1.X
+    Port 22
+    User chino
+    IdentityFile /root/.ssh/id_ed25519
+    IdentitiesOnly yes
+    UserKnownHostsFile /root/.ssh/known_hosts
+    HostKeyAlias juegos-192.168.1.X
+    BatchMode yes
+    ConnectTimeout 5

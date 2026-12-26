@@ -1,0 +1,58 @@
+services:
+  tdarr-orchestrator:
+    build: .
+    container_name: tdarr-orchestrator
+    restart: always
+    # web de la cola (web.py, puerto 8801): solo por un proxy con login (aquí, la red de SWAG)
+    networks:
+      - swag
+    environment:
+      - PYTHONUNBUFFERED=1
+      - RETENTION_DAYS=30
+      - DB_PATH=/data/tdarr_queue.db
+      - INCOMING_FILE=/qbit-appdata/tdarr_incoming.tsv
+      - CONTAINER_DOWNLOADS_PREFIX=/downloads
+      - HOST_DOWNLOADS_PREFIX=/mnt/NFS/Pelis
+      # segundo disco (lo que no cabe en el primero): ruta en el host y la misma vista desde qBittorrent
+      - DISCO2_HOST=/mnt/ssd-kingston/Pelis2
+      - DISCO2_QBIT=/config/Pelis2
+      # web de películas (cola): adonde pasa el bot la versión elegida con los botones cola:e:<id>
+      - COLA_URL=http://<web-peliculas>:8799
+      # Tdarr en juegos (docker): /mnt/nas/tdarr allí = /mnt/pelis dentro de Tdarr.
+      # Las variables se llaman PROXMOX_* porque antes estaba en Proxmox.
+      - PROXMOX_SSH_HOST=juegos
+      - PROXMOX_SHARED=/mnt/nas/tdarr
+      - PROXMOX_SRC_DIR=/mnt/nas/tdarr/incoming_general
+      - PROXMOX_OUT_DIR=/mnt/nas/tdarr/transcoded
+      - HOST_LIBRARY_BASE=/mnt/NFS/Pelis
+      - DELETE_WARN_DAYS=3
+      # copia a doctrina por Tailscale (usuario@100.x.y.z); vacío = desactivado
+      - DOCTRINA_SSH=usuario@100.x.y.z
+      - DOCTRINA_BASE=/mnt/NFS
+      - DOCTRINA_PORT=2244
+      - DOCTRINA_KEY=/data/doctrina_ed25519
+      - TDARR_API_URL=http://<maquina-tdarr>:8265
+      # cuatro colas (misma resolución o → 1080p, CPU o gráfica) + los ISO por HandBrake
+      - MOTORES_1080=1
+      # vídeos 4K vistos; usuario y contraseña en state/kodi.encrypted.env (sin él, desactivado)
+      - KODI_URL=http://<kodi>:8080/jsonrpc
+    volumes:
+      - ./state:/data
+      - ~/contenedores/herramientas/qbittorrent_pelis/appdata:/qbit-appdata
+      - /mnt/NFS/Pelis:/mnt/NFS/Pelis
+      - /mnt/ssd-kingston/Pelis2:/mnt/ssd-kingston/Pelis2
+      # solo para /espacio
+      - /mnt/NFS/moode:/espacio/moode:ro
+      - /mnt/NFS/lidarr:/espacio/lidarr:ro
+      - ~/.ssh:/root/.ssh:ro
+      - ~/.config/age:/root/.config/age:ro
+      - ~/Scripts/utilities/notificaciones/telegram/tdarr-confirm/.encrypted.env:/run/secrets/telegram.encrypted.env:ro
+      - ./.encrypted.env:/run/secrets/qbittorrent.encrypted.env:ro
+    labels:
+      - ofelia.enabled=true
+      - ofelia.job-exec.tdarr-deferred-delete.schedule=0 0 * * * *
+      - ofelia.job-exec.tdarr-deferred-delete.command=python3 tdarr_orchestrator.py --deferred-delete-once
+
+networks:
+  swag:
+    external: true

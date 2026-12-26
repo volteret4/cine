@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola · Películas</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg:#f5f4f2; --panel:#ffffff; --panel2:#faf9f7; --tx:#1a1715; --mute:#6f6a65; --borde:#e6e2dd;
+  --ac:#ea580c; --ac2:#db2777; --ok:#16a34a; --err:#dc2626; --chip:#efece8;
+  --sombra:0 1px 2px rgba(20,16,12,.06), 0 1px 3px rgba(20,16,12,.08);
+  --fuente:"Inter", "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0c0c0e; --panel:#151518; --panel2:#1b1b1f; --tx:#ececee; --mute:#9a9aa3; --borde:#26262b;
+    --ac:#fb923c; --ac2:#f472b6; --ok:#4ade80; --err:#f87171; --chip:#222227; --sombra:0 1px 2px rgba(0,0,0,.5); }
+}
+* { box-sizing:border-box; }
+html { accent-color:var(--ac); }
+body { margin:0; font:15px/1.5 var(--fuente); background:var(--bg); color:var(--tx); }
+header { display:flex; gap:12px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--borde);
+  background:color-mix(in srgb, var(--panel) 85%, transparent); backdrop-filter:blur(16px); position:sticky; top:0; z-index:3; flex-wrap:wrap; }
+header h1 { font-size:20px; font-weight:800; letter-spacing:-.025em; margin:0; }
+header a { color:var(--mute); text-decoration:none; font-weight:600; }
+header a:hover { color:var(--tx); }
+.estado { font-size:13px; color:var(--mute); flex:1; min-width:0; }
+button, select { font:inherit; color:var(--tx); }
+button { background:var(--panel); border:1px solid var(--borde); border-radius:10px; padding:5px 12px; cursor:pointer; font-weight:500; box-shadow:var(--sombra); }
+button:hover { border-color:color-mix(in srgb, var(--ac) 55%, var(--borde)); }
+button.pri { background:linear-gradient(135deg, var(--ac), var(--ac2)); color:#fff; border-color:transparent; }
+button.mini { padding:2px 8px; font-size:13px; border-radius:8px; }
+select { background:var(--panel2); border:1px solid var(--borde); border-radius:8px; padding:3px 6px; max-width:100%; font-size:13px; }
+main { padding:8px 20px 60px; max-width:1300px; margin:0 auto; }
+h2 { font-size:17px; margin:26px 0 10px; letter-spacing:-.015em; display:flex; gap:10px; align-items:baseline; }
+h2 small { color:var(--mute); font-weight:500; font-size:13px; }
+.mute { color:var(--mute); font-size:13px; }
+.semana { display:grid; grid-template-columns:repeat(7, minmax(140px, 1fr)); gap:10px; overflow-x:auto; }
+.dia { background:var(--panel); border:1px solid var(--borde); border-radius:12px; padding:8px; box-shadow:var(--sombra); min-width:140px; }
+.dia.hoy { border-color:var(--ac); }
+.dia h4 { margin:0 0 6px; font-size:13px; text-transform:capitalize; }
+.hueco { border-radius:8px; padding:6px; background:var(--panel2); margin-bottom:6px; font-size:13px; }
+.hueco .que { font-weight:600; margin:2px 0 4px; min-height:1.4em; }
+.hueco.visto { background:color-mix(in srgb, var(--ok) 16%, var(--panel2)); }
+.hueco.otro { background:color-mix(in srgb, var(--ac) 14%, var(--panel2)); }
+.hueco.no { opacity:.6; text-decoration:line-through; }
+.lista { display:flex; flex-direction:column; gap:8px; }
+.item { display:grid; grid-template-columns:54px 1fr auto; gap:12px; align-items:center; background:var(--panel); border:1px solid var(--borde);
+  border-radius:12px; padding:8px; box-shadow:var(--sombra); }
+.item img { width:54px; height:80px; object-fit:cover; border-radius:6px; background:var(--chip); }
+.item .t { font-weight:650; }
+.item .acc { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--chip); margin:2px 4px 0 0; }
+.tag.ok { background:color-mix(in srgb, var(--ok) 22%, var(--chip)); }
+.tag.err { background:color-mix(in srgb, var(--err) 20%, var(--chip)); }
+.tag.ac { background:color-mix(in srgb, var(--ac) 22%, var(--chip)); }
+.seg { display:inline-flex; gap:2px; padding:3px; background:var(--chip); border-radius:999px; }
+.seg button { border:0; border-radius:999px; background:transparent; box-shadow:none; color:var(--mute); padding:3px 12px; }
+.seg button.on { background:var(--panel); color:var(--tx); box-shadow:var(--sombra); }
+.versiones { grid-column:1/-1; display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.version { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:6px 8px; border-radius:8px; background:var(--panel2); font-size:13px; }
+.version .n { overflow-wrap:anywhere; }
+.version .n a { color:var(--mute); }
+#capa { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-start; justify-content:center; z-index:9; overflow:auto; padding:40px 12px; }
+#capa.on { display:flex; }
+#capa > div { background:var(--panel); border-radius:14px; padding:16px; max-width:900px; width:100%; box-shadow:var(--sombra); }
+details summary { cursor:pointer; color:var(--mute); margin:20px 0 8px; }
+#log { font:12px/1.5 ui-monospace, monospace; color:var(--mute); white-space:pre-wrap; }
+@media (max-width:700px) { .item { grid-template-columns:44px 1fr; } .item .acc { grid-column:1/-1; justify-content:flex-start; } .item img { width:44px; height:64px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍿 Cola</h1>
+  <a href="./">🎬 Películas</a>
+  <div class="estado" id="estado">…</div>
+  <button id="pasada" title="Leer Obsidian y Kodi, mirar el tracker, descargar lo que falte y rehacer la propuesta">Pasada ahora</button>
+</header>
+<main>
+  <h2>Comida y cena <small>se rehace sola; lo fijado (📌) se respeta. Lo que no se ve vuelve a salir.</small></h2>
+  <div class="semana" id="semana"></div>
+
+  <section id="por_elegir_sec" hidden><h2>Por elegir <small>todas las versiones del tracker; también llegan por Telegram</small></h2>
+  <div class="lista" id="por_elegir"></div></section>
+
+  <h2>En cola <small id="resumen_cola"></small></h2>
+  <div class="lista" id="cola"></div>
+
+  <h2>Bandeja <small>recomendaciones de Obsidian y peticiones de Kodi</small>
+    <span class="seg" id="filtro"><button data-f="" class="on">Todo</button><button data-f="movie">Pelis</button><button data-f="tv">Series</button></span></h2>
+  <div class="lista" id="bandeja"></div>
+
+  <details><summary>Vistas y descartadas</summary><div class="lista" id="hechas"></div></details>
+  <details><summary>Registro</summary><div id="log"></div></details>
+</main>
+<div id="capa"><div id="capa_in"></div></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+let D = null, filtro = "";
+
+async function api(ruta, datos) {
+  const r = await fetch(ruta, datos === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(datos)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { alert(j.error || r.statusText); throw new Error(j.error); }
+  return j;
+}
+async function cargar() { D = await api("api/cola"); pintar(); }
+
+const cap = c => c ? `${c[0]}x${String(c[1]).padStart(2, "0")}` : "";
+const deCap = s => { const m = /S(\d+)E(\d+)/.exec(s); return [+m[1], +m[2]]; };
+function siguienteListo(it) {           // primer capítulo bajado desde el que vas
+  const [s, e] = it.siguiente;
+  return it.caps_listos.map(deCap).filter(([a, b]) => a > s || (a === s && b >= e)).sort((x, y) => x[0] - y[0] || x[1] - y[1])[0];
+}
+
+function opciones(h) {
+  const en = D.items.filter(i => i.estado === "cola");
+  let o = `<option value="auto">— automático —</option><option value="nada"${h.fijado && !h.clave ? " selected" : ""}>Nada</option>`;
+  for (const it of en) {
+    let c = it.tipo === "tv" ? siguienteListo(it) : null;
+    if (it.tipo === "movie" && !it.torrent?.listo) continue;
+    if (it.tipo === "tv" && !c) continue;
+    if (h.clave === it.clave && h.cap) c = h.cap;
+    const v = it.clave + (c ? "|" + c.join(",") : "");
+    o += `<option value="${esc(v)}"${h.fijado && h.clave === it.clave ? " selected" : ""}>${it.tipo === "tv" ? "📺" : "🎬"} ${esc(it.titulo)} ${cap(c)}</option>`;
+  }
+  return o;
+}
+
+function pintarSemana() {
+  const porDia = {};
+  for (const h of D.plan) { const [d, c] = h.hueco.split("/"); (porDia[d] ??= {})[c] = h; }
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  let html = "";
+  for (let i = -1; i < 6; i++) {
+    const f = new Date(hoy); f.setDate(f.getDate() + i);
+    const d = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+    html += `<div class="dia${i === 0 ? " hoy" : ""}"><h4>${DIAS[f.getDay()]} ${f.getDate()}${D.ajustes.dias_peli.includes((f.getDay() + 6) % 7) ? " · 🎬" : ""}</h4>`;
+    for (const c of ["comida", "cena"]) {
+      const h = porDia[d]?.[c] || {estado:"propuesto"};
+      const que = h.titulo ? `${esc(h.titulo)} ${cap(h.cap)}` : `<span class="mute">nada descargado</span>`;
+      const real = h.estado === "otro" ? `<div class="mute">vi: ${esc((h.real || []).join(" · "))}</div>` : "";
+      const pasado = h.estado !== "propuesto";
+      html += `<div class="hueco ${h.estado}"><span class="mute">${c === "comida" ? "🍽 " + D.ajustes.comidas.comida : "🌙 " + D.ajustes.comidas.cena}</span>
+        <div class="que">${h.fijado ? "📌 " : ""}${h.estado === "visto" ? "✔ " : ""}${que}</div>${real}
+        ${pasado ? "" : `<select data-hueco="${d}/${c}">${opciones(h)}</select>`}</div>`;
+    }
+    html += "</div>";
+  }
+  $("#semana").innerHTML = html;
+  for (const s of document.querySelectorAll("select[data-hueco]")) s.onchange = async () => {
+    const [d, c] = s.dataset.hueco.split("/");
+    const v = s.value;
+    const datos = v === "auto" ? {auto:true} : v === "nada" ? {clave:null} :
+      {clave:v.split("|")[0], cap:v.includes("|") ? v.split("|")[1].split(",").map(Number) : null};
+    await api(`api/cola/plan/${d}/${c}`, datos); cargar();
+  };
+}
+
+function etiquetas(it) {
+  let t = "";
+  if (it.tipo === "movie" && it.torrent) t += `<span class="tag ${it.torrent.listo ? "ok" : "ac"}">${it.torrent.listo ? "descargada" : "bajando"} · ${it.torrent.disco}</span>`;
+  if (it.tipo === "tv") {
+    t += `<span class="tag">vas por ${cap(it.siguiente)}</span>`;
+    if (it.caps_listos.length) t += `<span class="tag ok">${it.caps_listos.length} caps bajados</span>`;
+    if (it.caps_bajando.length) t += `<span class="tag ac">${it.caps_bajando.length} bajando</span>`;
+    if (it.proximo) t += `<span class="tag">próximo ${cap([it.proximo.temporada, it.proximo.episodio])} · ${esc(it.proximo.fecha)}</span>`;
+  }
+  if (it.en_hdo != null) t += `<span class="tag ${it.en_hdo ? "" : "err"}">HDO: ${it.en_hdo || "no"}</span>`;
+  if (it.en_canal) t += `<span class="tag ac" title="Salió en el grupo de Telegram del tracker">canal ${esc(it.en_canal)}</span>`;
+  if (it.aviso) t += `<span class="tag err">${esc(it.aviso)}</span>`;
+  return t;
+}
+
+function fila(it, acciones) {
+  const por = it.recomendado_por?.length ? `<span class="mute">de ${esc(it.recomendado_por.join(", "))}</span>` : "";
+  return `<div class="item" data-k="${esc(it.clave)}">
+    <img loading="lazy" src="${esc(it.portada || "")}" alt="">
+    <div><div class="t">${it.tipo === "tv" ? "📺" : "🎬"} ${esc(it.titulo)} <span class="mute">${esc(it.año || "")}</span></div>
+      ${por}<div>${etiquetas(it)}</div></div>
+    <div class="acc">${acciones}</div></div>`;
+}
+
+function listaVersiones(vs, clave) {
+  return `<div class="versiones">${vs.map(v => `<div class="version"><div class="n"><b>${esc(v.etiqueta)}</b><br>${esc(v.nombre)}
+    <a href="${esc(v.enlace)}" target="_blank" rel="noopener">↗</a></div>
+    <button class="mini pri" data-tid="${v.id}" data-clave="${esc(clave)}">Bajar</button></div>`).join("") || `<p class="mute">Ninguna.</p>`}</div>`;
+}
+function enganchaBajar(raiz) {
+  for (const b of raiz.querySelectorAll("button[data-tid]")) b.onclick = async () => {
+    b.disabled = true; b.textContent = "…";
+    const r = await api("api/cola/elegir", {tid:+b.dataset.tid, clave:b.dataset.clave});
+    $("#capa").classList.remove("on");
+    alert(`Bajando: ${r.nombre} (${r.disco})`); cargar();
+  };
+}
+async function verVersiones(k) {
+  const it = D.items.find(i => i.clave === k);
+  $("#capa_in").innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(it.titulo)}</b><button class="mini" id="cerrar_capa">✕</button></div><p class="mute">Buscando en el tracker…</p>`;
+  $("#capa").classList.add("on");
+  $("#cerrar_capa").onclick = () => $("#capa").classList.remove("on");
+  const vs = await api(`api/cola/versiones/${encodeURIComponent(k)}`);
+  $("#capa_in").querySelector("p").outerHTML = listaVersiones(vs, k);
+  enganchaBajar($("#capa_in"));
+}
+$("#capa").onclick = e => { if (e.target.id === "capa") $("#capa").classList.remove("on"); };
+
+function pintar() {
+  const e = D.estado;
+  $("#estado").innerHTML = `${e.error ? `<span style="color:var(--err)">${esc(e.error)}</span> · ` : ""}última pasada ${esc(e.ultima || "—")} · libre: ${Object.entries(D.disco).map(([n, g]) => `${n} ${g} GB`).join(", ")}${D.ajustes.pelis2 ? "" : " (Pelis2 sin activar)"}`;
+  const pend = D.items.filter(i => i.eleccion);
+  $("#por_elegir_sec").hidden = !pend.length;
+  $("#por_elegir").innerHTML = pend.map(it => fila(it, `<span class="tag ac">${esc(it.eleccion.texto || "peli")}</span>`)
+    .replace(/<\/div>$/, listaVersiones(it.eleccion.versiones, it.clave) + "</div>")).join("");
+  enganchaBajar($("#por_elegir"));
+  const en = D.items.filter(i => i.estado === "cola").sort((a, b) => a.prioridad - b.prioridad);
+  $("#resumen_cola").textContent = `se mantienen ${D.ajustes.pelis} pelis y ${D.ajustes.series} series; la temporada siguiente se pide cuando quedan ${D.ajustes.adelanto} capítulos`;
+  $("#cola").innerHTML = en.map((it, i) => fila(it,
+    `<button class="mini" data-a="subir" ${i ? "" : "disabled"} title="Más prioridad">↑</button>
+     <button class="mini" data-a="bajar" ${i < en.length - 1 ? "" : "disabled"} title="Menos prioridad">↓</button>
+     ${it.tipo === "tv" ? `<button class="mini" data-a="capitulo" title="Por qué capítulo vas">Voy por…</button>` : ""}
+     <button class="mini" data-a="versiones" title="Todas las versiones del tracker">Versiones…</button>
+     <button class="mini" data-a="vista">Vista</button>
+     <button class="mini" data-a="devolver" title="Volver a la bandeja">Sacar</button>`)).join("") || `<p class="mute">Nada en cola: acepta algo de la bandeja.</p>`;
+  const band = D.items.filter(i => i.estado === "bandeja" && (!filtro || i.tipo === filtro)).sort((a, b) => (b.en_hdo || 0) - (a.en_hdo || 0) || (a.añadido < b.añadido ? 1 : -1));
+  $("#bandeja").innerHTML = band.map(it => fila(it,
+    `<button class="mini pri" data-a="aceptar">A la cola</button><button class="mini" data-a="versiones" title="Elegir versión y bajar ya">Versiones…</button>
+     <button class="mini" data-a="descartar">Descartar</button><button class="mini" data-a="ya_vista" title="Ya la he visto: fuera de la bandeja">Ya vista</button>`)).join("") || `<p class="mute">Bandeja vacía.</p>`;
+  $("#hechas").innerHTML = D.items.filter(i => ["vista", "descartada"].includes(i.estado)).map(it => fila(it,
+    `<span class="tag">${it.estado}</span><button class="mini" data-a="devolver">A la bandeja</button>`)).join("");
+  $("#log").textContent = (e.log || []).join("\n");
+  pintarSemana();
+  for (const b of document.querySelectorAll("button[data-a]")) b.onclick = () => accion(b.closest(".item").dataset.k, b.dataset.a, en);
+}
+
+async function accion(k, a, en) {
+  if (a === "versiones") return verVersiones(k);
+  let datos = {accion: a === "ya_vista" ? "vista" : a};
+  if (a === "subir" || a === "bajar") {
+    const i = en.findIndex(x => x.clave === k);
+    datos = {accion:"mover", antes_de: a === "subir" ? en[i - 1].clave : (en[i + 2]?.clave || null), pasada:false};
+  } else if (a === "capitulo") {
+    const it = en.find(x => x.clave === k);
+    const r = prompt("¿Qué capítulo toca ver? (temporada x capítulo)", cap(it.siguiente));
+    const m = /(\d+)\s*[x×e]\s*(\d+)/i.exec(r || "");
+    if (!m) return;
+    datos = {accion:a, temporada:+m[1], episodio:+m[2]};
+  } else if (a === "vista" && !confirm("¿Darla por vista?")) return;
+  await api(`api/cola/item/${encodeURIComponent(k)}`, datos);
+  cargar();
+}
+
+$("#pasada").onclick = async () => { await api("api/cola/pasada", {}); $("#estado").textContent = "pasada en marcha…"; setTimeout(cargar, 8000); };
+for (const b of document.querySelectorAll("#filtro button")) b.onclick = () => {
+  filtro = b.dataset.f; document.querySelectorAll("#filtro button").forEach(x => x.classList.toggle("on", x === b)); pintar();
+};
+cargar(); setInterval(cargar, 60000);
+</script>
+</body>
+</html>

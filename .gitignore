@@ -1,0 +1,15 @@
+# secretos y configuración de cada instalación
+.env
+*.encrypted.env
+orquestador/docker-compose.yml
+orquestador/ssh_config_juegos
+orquestador/state/
+# despliegue propio (proxy, Tailscale)
+web/web.sh
+web/peliculas-tailscale.*
+__pycache__/
+*.pyc
+*.log
+*.session
+*.session-journal
+*.bak*

@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tdarr</title>
+<style>
+:root {
+  --fondo: #f6f5f2; --panel: #ffffff; --texto: #1d1d1b; --suave: #6b6a65; --borde: #e3e1db;
+  --acento: #2f6fde; --ok: #2e8b57; --aviso: #c98a12; --mal: #c8423b; --gris: #9a988f;
+  --chip: #efeee9; --sombra: 0 1px 2px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #141413; --panel: #1e1e1c; --texto: #ecebe6; --suave: #a09e96; --borde: #33322f;
+    --acento: #6c9cf0; --ok: #5cb88a; --aviso: #e0a93a; --mal: #e7766f; --gris: #6f6d66;
+    --chip: #2a2a27; --sombra: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 2; background: var(--fondo); border-bottom: 1px solid var(--borde);
+  padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1 { font-size: 18px; margin: 0; font-weight: 650; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 26px 0 10px; font-weight: 600; }
+main { max-width: 1180px; margin: 0 auto; padding: 8px 20px 60px; }
+.pastilla { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: var(--chip); font-size: 12.5px; color: var(--suave); }
+.punto { width: 8px; height: 8px; border-radius: 50%; background: var(--gris); }
+.punto.ok { background: var(--ok); } .punto.aviso { background: var(--aviso); } .punto.mal { background: var(--mal); }
+.derecha { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+button, .boton { font: inherit; font-size: 13px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto);
+  padding: 5px 11px; border-radius: 7px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+button:hover, .boton:hover { border-color: var(--acento); }
+button.peligro { color: var(--mal); }
+button.peligro:hover { border-color: var(--mal); }
+button:disabled { opacity: .5; cursor: wait; }
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.filtro { border-radius: 999px; padding: 4px 12px; background: var(--chip); border: 1px solid transparent; }
+.filtro b { font-variant-numeric: tabular-nums; margin-left: 4px; }
+.filtro.activo { background: var(--panel); border-color: var(--acento); color: var(--acento); }
+.buscar { flex: 1 1 200px; max-width: 280px; font: inherit; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--borde); background: var(--panel); color: var(--texto); }
+.panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; box-shadow: var(--sombra); }
+.trabajo { padding: 12px 14px; margin-bottom: 8px; }
+.fila { display: flex; gap: 12px; align-items: flex-start; }
+.nombre { font-weight: 600; word-break: break-word; }
+.nombre small { font-weight: 400; color: var(--suave); }
+.meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.et { font-size: 11.5px; padding: 1px 7px; border-radius: 5px; background: var(--chip); color: var(--suave); }
+.et.fuerte { color: var(--texto); }
+.estado { margin-top: 6px; font-size: 13px; }
+.estado.error { color: var(--mal); } .estado.tdarr { color: var(--acento); }
+.pasos { display: flex; align-items: center; gap: 0; margin-top: 8px; font-size: 11px; color: var(--suave); flex-wrap: wrap; }
+.paso { display: flex; align-items: center; gap: 4px; }
+.paso i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--gris); display: inline-block; }
+.paso.hecho i { background: var(--ok); border-color: var(--ok); }
+.paso.ahora i { border-color: var(--acento); background: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 25%, transparent); }
+.paso.hecho { color: var(--texto); }
+.linea { width: 18px; height: 1.5px; background: var(--borde); margin: 0 5px; }
+.lado { margin-left: auto; text-align: right; min-width: 120px; font-variant-numeric: tabular-nums; color: var(--suave); font-size: 12.5px; }
+.lado .grande { color: var(--texto); font-size: 14px; font-weight: 600; }
+.botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--suave); font-size: 12.5px; }
+.detalle { font-size: 12.5px; color: var(--suave); margin-top: 6px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; }
+.detalle span:nth-child(odd) { color: var(--gris); }
+.detalle code { word-break: break-all; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--borde); }
+th { color: var(--suave); font-weight: 500; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.barra { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; margin-top: 6px; }
+.barra div { height: 100%; background: var(--acento); transition: width .6s; }
+.trabajador { padding: 10px 14px; margin-bottom: 8px; }
+.vacio { color: var(--suave); padding: 14px; text-align: center; }
+pre { white-space: pre-wrap; font-size: 12.5px; margin: 0; padding: 14px; }
+#aviso { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo);
+  padding: 8px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#aviso.ver { opacity: 1; }
+[hidden] { display: none !important; }
+.pestanas { display: flex; gap: 4px; }
+.pestanas a { padding: 5px 12px; border-radius: 7px; color: var(--suave); text-decoration: none; font-weight: 600; }
+.pestanas a.activa { background: var(--chip); color: var(--texto); }
+.faceta { display: flex; gap: 10px; align-items: baseline; margin-top: 8px; }
+.faceta > span { flex: 0 0 84px; color: var(--suave); font-size: 12.5px; }
+.faceta .filtros { margin-top: 0; }
+.faceta .filtro { padding: 2px 10px; }
+.resumen { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 18px 0 8px; color: var(--suave); }
+.resumen b { color: var(--texto); }
+.resumen select { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--borde);
+  background: var(--panel); color: var(--texto); }
+.titulo { border-bottom: 1px solid var(--borde); margin: 0; }
+.titulo:last-child { border-bottom: 0; }
+.titulo > summary { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 14px; font-size: 14px;
+  color: var(--texto); list-style: none; }
+.titulo > summary::-webkit-details-marker { display: none; }
+.titulo > summary:hover { background: var(--chip); }
+.titulo .nombre { flex: 1 1 260px; min-width: 0; }
+.titulo .meta { margin: 0; }
+.titulo summary .et { background: transparent; border: 1px solid var(--borde); }
+.titulo .peso { min-width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.ficheros { padding: 0 14px 12px; overflow-x: auto; }
+.ficheros td { vertical-align: top; white-space: nowrap; }
+.ficheros td:nth-child(2) { white-space: normal; word-break: break-word; min-width: 220px; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--acento); margin: 0; cursor: pointer; }
+#bib-barra { position: sticky; bottom: 14px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 14px;
+  padding: 10px 14px; border-color: var(--acento); box-shadow: 0 4px 18px rgba(0,0,0,.18); }
+dialog { width: min(680px, calc(100vw - 32px)); border: 1px solid var(--borde); border-radius: 12px; background: var(--panel);
+  color: var(--texto); padding: 18px 20px; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog h3 { margin: 0 0 12px; font-size: 16px; }
+dialog select { font: inherit; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto); }
+#dlg-destino { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 12px; }
+#dlg-plan { max-height: 50vh; overflow-y: auto; font-size: 13px; }
+#dlg-plan ul { margin: 0 0 10px; padding-left: 18px; }
+#dlg-plan li { margin-bottom: 4px; word-break: break-word; }
+#dlg-plan small { color: var(--suave); }
+#dlg-plan .mal { color: var(--mal); }
+@media (max-width: 640px) { .faceta { flex-direction: column; gap: 4px; } .faceta > span { flex: none; } }
+@media (max-width: 640px) { .fila { flex-direction: column; } .lado { margin-left: 0; text-align: left; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tdarr</h1>
+  <nav class="pestanas"><a href="#cola" class="activa">Cola</a><a href="#biblioteca">Biblioteca</a></nav>
+  <span class="pastilla" id="nodo"><span class="punto"></span>Tdarr…</span>
+  <span class="pastilla" id="hora">—</span>
+  <div class="derecha">
+    <button id="btn-nodo" hidden></button>
+    <button id="btn-espacio">💾 Espacio</button>
+    <a class="boton" id="enlace-tdarr" target="_blank" rel="noopener">Abrir Tdarr ↗</a>
+    <button id="btn-recargar" title="Se actualiza sola cada 20 s">↻</button>
+  </div>
+</header>
+<div id="espacio" class="panel" hidden style="max-width:1140px;margin:14px auto 0"><pre>Preguntando a pepecono, juegos y doctrina…</pre></div>
+<main id="vista-cola">
+
+  <div id="bloque-convirtiendo" hidden>
+    <h2>Convirtiendo ahora</h2>
+    <div id="convirtiendo"></div>
+  </div>
+
+  <h2>Trabajos</h2>
+  <div class="filtros" id="filtros"></div>
+  <div id="trabajos" style="margin-top:12px"></div>
+
+  <div id="bloque-vistos" hidden>
+    <h2>4K vistos en Kodi → 1080p</h2>
+    <div id="vistos"></div>
+  </div>
+
+  <h2>En qBittorrent sin pasar por el bot</h2>
+  <div id="sinprogramar"></div>
+</main>
+<main id="vista-biblioteca" hidden>
+  <div class="filtros"><span id="bib-servidores" style="display:contents"></span>
+    <input class="buscar" id="bib-buscar" placeholder="Buscar título o fichero…"></div>
+  <div id="bib-avisos"></div>
+  <div id="bib-facetas" style="margin-top:14px"></div>
+  <div class="resumen"><span id="bib-resumen"></span>
+    <button id="bib-limpiar" hidden>Quitar filtros</button>
+    <label style="margin-left:auto">Ordenar <select id="bib-orden">
+      <option value="nombre">por nombre</option><option value="tam">por tamaño</option><option value="bps">por bitrate</option></select></label>
+  </div>
+  <div id="bib-lista"><div class="panel vacio">Preguntando a los servidores…</div></div>
+  <div id="bib-barra" class="panel" hidden><span id="bib-elegidos"></span>
+    <span style="margin-left:auto"></span><button id="bib-nada">Quitar selección</button>
+    <button id="bib-mover">Mover…</button><button id="bib-borrar" class="peligro">Borrar…</button></div>
+</main>
+<dialog id="dlg"><h3 id="dlg-titulo"></h3>
+  <div id="dlg-destino"><label>Servidor <select id="dlg-srv"><option value="pepecono">pepecono</option><option value="doctrina">doctrina</option></select></label>
+    <label>Carpeta <select id="dlg-carpeta"><option value="">la que le toca</option><option value="pelis">Películas</option>
+      <option value="series">Series</option><option value="documentales">Documentales</option><option value="Enanos/pelis">Enanos · Películas</option>
+      <option value="Enanos/series">Enanos · Series</option><option value="Enanos/documentales">Enanos · Documentales</option></select></label></div>
+  <div id="dlg-plan"></div>
+  <div class="botones" style="justify-content:flex-end"><button id="dlg-no">Cancelar</button><button id="dlg-si"></button></div></dialog>
+<div id="aviso"></div>
+
+<script>
+const FILTROS = [
+  ["activos", "Activos"], ["clasificar", "Clasificar"], ["motor", "Elegir motor"], ["copiar", "Copiar a juegos"],
+  ["tdarr", "En Tdarr"], ["biblioteca", "En la biblioteca"], ["error", "Con error"], ["hecho", "Historial"],
+];
+const PASOS = [["descargado", "Descargado"], ["clasificado", "Clasificado"], ["juegos", "En juegos"],
+  ["tdarr", "Convertido"], ["biblioteca", "En pepecono"], ["doctrina", "En doctrina"]];
+const AHORA = {clasificar: "clasificado", motor: "juegos", copiar: "juegos", tdarr: "tdarr"};
+let filtro = "activos", busca = "", datos = null, abiertos = new Set();
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+function tam(b) {
+  if (b == null) return "";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (b >= 1000 && i < u.length - 1) { b /= 1000; i++; }
+  return b.toFixed(i >= 3 ? 1 : 0).replace(".", ",") + " " + u[i];
+}
+// la base guarda UTC (datetime('now') de SQLite): se enseña en hora local
+function fecha(s) {
+  if (!s) return "";
+  const d = new Date(s.replace(" ", "T") + "Z");
+  if (isNaN(d)) return s;
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function aviso(t) { const a = $("#aviso"); a.textContent = t; a.classList.add("ver"); clearTimeout(a._t); a._t = setTimeout(() => a.classList.remove("ver"), 3500); }
+
+function limpio(n) {  // el nombre sin la ristra de etiquetas del tracker, para leerlo de un vistazo
+  const m = n.match(/^(.*?)(\s*[\[(](?:PACK|REPACK|PROPER|BDRemux|FullBluray|UHD|AMZN|NF|APTV|MAX|WEB|WEBDL)[^\]]*[\])].*)$/i);
+  return m && m[1].trim().length > 2 ? [m[1].trim(), m[2].trim()] : [n, ""];
+}
+
+function etiquetas(j) {
+  const f = j.formato, e = [];
+  if (j.edad) e.push(`<span class="et fuerte">${j.edad === "enanos" ? "👶 Enanos" : "🧑 Adultos"}</span>`);
+  if (j.tipo) e.push(`<span class="et fuerte">${{serie: "📺 Serie", pelicula: "🎬 Película", documental: "📽️ Documental"}[j.tipo] || j.tipo}</span>`);
+  for (const v of [f.res, f.codec, f.hdr, f.origen]) if (v) e.push(`<span class="et">${esc(v)}</span>`);
+  if (j.motor) e.push(`<span class="et">⚙️ ${esc(datos.motores[j.motor] || j.motor)}</span>`);
+  if (j.doctrina) e.push(`<span class="et">🏠 en doctrina</span>`);
+  const prios = new Set(j.ficheros.filter(f => f.decision === "Queued").map(f => f.prioridad));
+  if (prios.has("alta")) e.push(`<span class="et fuerte">⬆️ delante en Tdarr</span>`);
+  if (prios.has("baja")) e.push(`<span class="et">⬇️ al final en Tdarr</span>`);
+  return e.join("");
+}
+
+function pasos(j) {
+  const ahora = AHORA[j.etapa];
+  return PASOS.map(([k, t], i) => {
+    const cls = j.pasos[k] ? "hecho" : (k === ahora ? "ahora" : "");
+    return (i ? '<span class="linea"></span>' : "") + `<span class="paso ${cls}"><i></i>${t}</span>`;
+  }).join("");
+}
+
+function ficheros(j) {
+  if (!j.ficheros.length) return "";
+  return `<table><tr><th>Fichero</th><th>Formato</th><th class="num">Tamaño</th><th>Tdarr</th></tr>` + j.ficheros.map(f => `
+    <tr><td>${esc(f.nombre)}</td><td>${esc([f.res, f.codec, f.contenedor].filter(Boolean).join(" · "))}</td>
+    <td class="num">${f.mb ? tam(f.mb * 1e6) : ""}</td>
+    <td>${f.pct != null ? `${Number(f.pct).toFixed(0)} %${f.eta ? " · " + esc(f.eta) : ""}` : esc(f.decision || "sin analizar")}${f.prioridad === "alta" ? " · ⬆️" : f.prioridad === "baja" ? " · ⬇️" : ""}</td></tr>`).join("") + "</table>";
+}
+
+const boton = j => a => `<button class="${a.peligro ? "peligro" : ""}" data-id="${j.id}" data-accion="${esc(a.accion)}" data-texto="${esc(a.texto)}" data-peligro="${a.peligro ? 1 : ""}">${esc(a.texto)}</button>`;
+// primero lo que espera una decisión; lo que está en error, al final
+const ORDEN = {clasificar: 0, motor: 1, copiar: 2, tdarr: 3, biblioteca: 4, error: 5, hecho: 6};
+
+function tarjeta(j) {
+  const tipos = j.acciones.filter(a => a.accion.startsWith("tipo:"));
+  const principales = j.acciones.filter(a => !a.accion.startsWith("tipo:"));
+  const [titulo, resto] = limpio(j.nombre);
+  const pct = j.ficheros.find(f => f.pct != null)?.pct;
+  const tamanos = j.tam_convertido
+    ? `<div class="grande">${tam(j.tam_original) || "?"} → ${tam(j.tam_convertido)}</div><div>original → convertido</div>`
+    : (j.tam_original ? `<div class="grande">${tam(j.tam_original)}</div>` : "");
+  const det = [
+    ["Descargado", fecha(j.descargado)], ["Copiado a juegos", fecha(j.copiado_juegos)], ["Último cambio", fecha(j.actualizado)],
+    ["Borrar original", fecha(j.borrar_el)], ["En juegos", j.en_juegos && `<code>${esc(j.en_juegos)}</code>`],
+    ["En la biblioteca", j.en_biblioteca && `<code>${esc(j.en_biblioteca)}</code>`], ["Notas", esc(j.notas)], ["Trabajo", "#" + j.id],
+  ].filter(([, v]) => v).map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
+  return `<div class="panel trabajo">
+    <div class="fila">
+      <div style="min-width:0">
+        <div class="nombre">${esc(titulo)} ${resto ? `<small>${esc(resto)}</small>` : ""}</div>
+        <div class="meta">${etiquetas(j)}</div>
+        <div class="estado ${j.etapa}">${esc(j.texto)}</div>
+        ${pct != null ? `<div class="barra"><div style="width:${pct}%"></div></div>` : ""}
+        <div class="pasos">${pasos(j)}</div>
+      </div>
+      <div class="lado">${tamanos}</div>
+    </div>
+    ${principales.length ? `<div class="botones">${principales.map(boton(j)).join("")}</div>` : ""}
+    <details data-id="${j.id}" ${abiertos.has(j.id) ? "open" : ""}><summary>Detalles${j.ficheros.length ? ` · ${j.ficheros.length} fichero(s) en Tdarr` : ""}</summary>
+      <div class="detalle">${det}</div>${ficheros(j)}
+      ${tipos.length ? `<div class="botones"><span class="et" style="align-self:center">Cambiar el tipo:</span>${tipos.map(boton(j)).join("")}</div>` : ""}</details>
+  </div>`;
+}
+
+function pinta() {
+  if (!datos) return;
+  const td = datos.tdarr;
+  const nodo = td.nodos[0];
+  $("#nodo").innerHTML = !td.ok ? `<span class="punto mal"></span>Tdarr: ${esc(td.error || "no responde")}`
+    : nodo ? `<span class="punto ${nodo.pausado ? "aviso" : "ok"}"></span>Nodo ${esc(nodo.nombre)} ${nodo.pausado ? "pausado" : "activo"}${td.trabajos.length ? ` · ${td.trabajos.length} convirtiendo` : ""}`
+    : `<span class="punto aviso"></span>Tdarr sin nodos`;
+  $("#hora").textContent = "Actualizado " + new Date().toTimeString().slice(0, 5);
+  const bn = $("#btn-nodo");
+  bn.hidden = !(td.ok && nodo);
+  if (nodo) { bn.textContent = nodo.pausado ? "▶️ Reanudar Tdarr" : "⏸️ Pausar Tdarr"; bn.dataset.pausado = nodo.pausado ? 1 : ""; }
+  $("#enlace-tdarr").href = datos.url_tdarr;
+
+  $("#bloque-convirtiendo").hidden = !td.trabajos.length;
+  $("#convirtiendo").innerHTML = td.trabajos.map(w => `<div class="panel trabajador">
+    <div class="fila"><div class="nombre" style="min-width:0">${esc(w.fichero.split("/").pop())}</div>
+    <div class="lado"><span class="grande">${w.pct != null ? Number(w.pct).toFixed(1) + " %" : ""}</span>
+    ${w.eta ? " · " + esc(w.eta) : ""}${w.fps ? " · " + esc(w.fps) + " fps" : ""}</div></div>
+    <div class="barra"><div style="width:${w.pct || 0}%"></div></div></div>`).join("");
+
+  const cuenta = k => datos.trabajos.filter(j => k === "activos" ? j.activo : j.etapa === k).length;
+  $("#filtros").innerHTML = FILTROS.map(([k, t]) => {
+    const n = cuenta(k);
+    return (n || k === "activos" || k === filtro) ? `<button class="filtro ${k === filtro ? "activo" : ""}" data-filtro="${k}">${t}<b>${n}</b></button>` : "";
+  }).join("") + `<input class="buscar" id="buscar" placeholder="Buscar…" value="${esc(busca)}">`;
+
+  const lista = datos.trabajos.filter(j => (filtro === "activos" ? j.activo : j.etapa === filtro)
+    && (!busca || j.nombre.toLowerCase().includes(busca.toLowerCase())));
+  lista.sort((x, y) => (ORDEN[x.etapa] ?? 9) - (ORDEN[y.etapa] ?? 9));
+  $("#trabajos").innerHTML = lista.length ? lista.map(tarjeta).join("") : `<div class="panel vacio">Nada por aquí.</div>`;
+
+  $("#bloque-vistos").hidden = !datos.vistos.length;
+  $("#vistos").innerHTML = datos.vistos.map(v => {
+    const pct = v.ficheros.find(f => f.pct != null)?.pct;
+    const prio = v.ficheros.find(f => f.decision === "Queued")?.prioridad;
+    const f = v.formato;
+    return `<div class="panel trabajo"><div class="fila"><div style="min-width:0">
+      <div class="nombre">${esc(limpio(v.nombre)[0])} <small>${esc(limpio(v.nombre)[1])}</small></div>
+      <div class="meta">${[f.res, f.codec, f.hdr, f.origen].filter(Boolean).map(x => `<span class="et">${esc(x)}</span>`).join("")}
+        ${prio === "alta" ? `<span class="et fuerte">⬆️ delante en Tdarr</span>` : prio === "baja" ? `<span class="et">⬇️ al final en Tdarr</span>` : ""}</div>
+      <div class="estado ${v.estado === "copiada" ? "tdarr" : v.estado === "error" ? "error" : ""}">${esc(v.texto)}</div>
+      ${pct != null ? `<div class="barra"><div style="width:${pct}%"></div></div>` : ""}
+    </div><div class="lado">${v.tam_1080 ? `<div class="grande">${tam(v.tam)} → ${tam(v.tam_1080)}</div><div>4K → 1080p</div>` : (v.tam ? `<div class="grande">${tam(v.tam)}</div>` : "")}</div></div>
+    ${v.acciones.length ? `<div class="botones">${v.acciones.map(a =>
+      `<button class="${a.peligro ? "peligro" : ""}" data-visto="${v.id}" data-accion="${esc(a.accion)}" data-texto="${esc(a.texto)}" data-peligro="${a.peligro ? 1 : ""}">${esc(a.texto)}</button>`).join("")}</div>` : ""}
+    <details><summary>Detalles</summary><div class="detalle"><span>En pepecono</span><span><code>${esc(v.ruta)}</code></span>
+      ${v.ruta_1080 ? `<span>1080p</span><span><code>${esc(v.ruta_1080)}</code></span>` : ""}<span>Vídeo</span><span>#${v.id}</span></div></details>
+  </div>`;
+  }).join("");
+
+  const sp = datos.sin_programar;
+  $("#sinprogramar").innerHTML = !sp.ok ? `<div class="panel vacio">qBittorrent no responde: ${esc(sp.error)}</div>`
+    : !sp.torrents.length ? `<div class="panel vacio">Todas las descargas completadas tienen trabajo.</div>`
+    : sp.torrents.map(x => `<div class="panel trabajo"><div class="fila"><div style="min-width:0">
+        <div class="nombre">${esc(x.nombre)}</div>
+        <div class="meta">${x.categoria ? `<span class="et fuerte">${esc(x.categoria)}</span>` : ""}${[x.formato.res, x.formato.codec, x.formato.hdr].filter(Boolean).map(v => `<span class="et">${esc(v)}</span>`).join("")}</div>
+      </div><div class="lado"><div class="grande">${tam(x.tam)}</div></div></div>
+      <div class="botones"><button data-hash="${esc(x.hash)}" data-accion="go" data-texto="▶️ Programar">▶️ Programar</button>
+      <button data-hash="${esc(x.hash)}" data-accion="ignore" data-texto="🚫 Ignorar">🚫 Ignorar</button></div></div>`).join("");
+
+  const b = $("#buscar");
+  b.oninput = () => { busca = b.value; const pos = b.selectionStart; pinta(); const n = $("#buscar"); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+async function carga() {
+  try {
+    const r = await fetch("api/estado");
+    datos = await r.json();
+    if (datos.error) throw new Error(datos.error);
+    if (!document.activeElement || document.activeElement.id !== "buscar") pinta();
+  } catch (e) { $("#hora").textContent = "Sin conexión con el bot"; }
+}
+
+document.addEventListener("click", async ev => {
+  const f = ev.target.closest("[data-filtro]");
+  if (f) { filtro = f.dataset.filtro; pinta(); return; }
+  const b = ev.target.closest("button[data-accion]");
+  if (!b) return;
+  const nombre = b.closest(".trabajo")?.querySelector(".nombre")?.textContent.trim() || "";
+  const extra = b.dataset.visto && b.dataset.accion === "del" ? "\n\nSe borra del todo y deja de compartirse en qBittorrent." : "";
+  if (b.dataset.peligro && !confirm(`${b.dataset.texto}\n\n${nombre}${extra}`)) return;
+  b.disabled = true;
+  const cuerpo = {accion: b.dataset.accion};
+  if (b.dataset.id) cuerpo.id = Number(b.dataset.id);
+  else if (b.dataset.visto) cuerpo.visto = Number(b.dataset.visto);
+  else cuerpo.hash = b.dataset.hash;
+  try {
+    const r = await fetch("api/accion", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(cuerpo)});
+    const d = await r.json();
+    aviso(d.mensaje || d.error || "¿?");
+  } catch (e) { aviso("No he podido hablar con el bot"); }
+  await carga();
+});
+document.addEventListener("toggle", ev => {
+  const d = ev.target; if (d.tagName !== "DETAILS") return;
+  const id = Number(d.dataset.id); d.open ? abiertos.add(id) : abiertos.delete(id);
+}, true);
+
+$("#btn-recargar").onclick = () => $("#vista-biblioteca").hidden ? carga() : cargaBib(true);
+$("#btn-nodo").onclick = async () => {
+  const b = $("#btn-nodo"), reanudar = !!b.dataset.pausado;
+  const pregunta = reanudar
+    ? "¿Reanudar el nodo de Tdarr?\n\nEmpezará a convertir lo que tenga en cola con el perfil Pollo (x265 10 bits). Ese perfil casi no se ha probado: en PruebaPollo dio 1 error de 3.\nMientras juegas, el vigía congela Tdarr igualmente."
+    : "¿Pausar el nodo de Tdarr? No empezará nada nuevo hasta que lo reanudes.";
+  if (!confirm(pregunta)) return;
+  b.disabled = true;
+  try {
+    const r = await fetch("api/accion", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({nodo: reanudar ? "reanudar" : "pausar"})});
+    const d = await r.json(); aviso(d.mensaje || d.error || "¿?");
+  } catch (e) { aviso("No he podido hablar con el bot"); }
+  b.disabled = false;
+  await carga();
+};
+$("#btn-espacio").onclick = async () => {
+  const p = $("#espacio"); p.hidden = !p.hidden; if (p.hidden) return;
+  p.querySelector("pre").textContent = "Preguntando a pepecono, juegos y doctrina…";
+  try { p.querySelector("pre").textContent = (await (await fetch("api/espacio")).json()).texto; }
+  catch (e) { p.querySelector("pre").textContent = "No responde."; }
+};
+carga();
+setInterval(carga, 20000);
+
+// --- pestaña Biblioteca ---
+const FACETAS = [  // [clave, nombre, valores de un fichero, orden fijo]
+  ["tipo", "Tipo", f => [{pelicula: "Películas", serie: "Series", documental: "Documentales"}[f.tipo]], ["Películas", "Series", "Documentales"]],
+  ["publico", "Público", f => [f.enanos ? "Enanos" : "Adultos"], ["Adultos", "Enanos"]],
+  ["codec", "Vídeo", f => [f.info ? f.info.codec : f.ilegible ? "No se puede leer" : "Sin analizar"]],
+  ["res", "Resolución", f => f.info ? [f.info.res] : [], ["2160p", "1080p", "720p", "SD"]],
+  ["hdr", "HDR", f => f.info ? [f.info.hdr] : [], ["DV", "HDR10+", "HDR10", "HLG", "SDR"]],
+  ["audio", "Audio", f => f.info ? [...new Set(f.info.audio.map(a => a.codec))] : []],
+  ["idioma", "Idioma", f => f.info ? [...new Set(f.info.audio.map(a => a.idioma || "sin marcar"))] : []],
+  ["ext", "Contenedor", f => [f.ext]],
+  ["copias", "Copias", f => [f.en.length > 1 ? "En varios servidores" : "Solo en uno"], ["En varios servidores", "Solo en uno"]],
+];
+const bib = {datos: null, texto: "", srv: "", busca: "", orden: "nombre", sel: {}, abiertos: new Set(), elegidos: new Set(), pidiendo: false};
+const sinTildes = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const mbps = b => b ? (b / 1e6).toFixed(1).replace(".", ",") + " Mb/s" : "";
+const dura = s => s ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")} h` : "";
+
+// un fichero pasa si cumple todas las facetas (dentro de una, vale cualquiera de las marcadas)
+function pasaBib(f, salvo) {
+  if (salvo !== "srv" && bib.srv && f.srv !== bib.srv) return false;
+  if (bib.busca && !f._texto.includes(bib.busca)) return false;
+  return FACETAS.every(([k]) => k === salvo || !bib.sel[k]?.size || f._v[k].some(v => bib.sel[k].has(v)));
+}
+
+function pintaBib() {
+  const d = bib.datos;
+  if (!d) return;
+  const cuentaSrv = {};
+  let totalSrv = 0;
+  for (const f of d.ficheros) if (pasaBib(f, "srv")) { cuentaSrv[f.srv] = (cuentaSrv[f.srv] || 0) + 1; totalSrv++; }
+  $("#bib-servidores").innerHTML = [["", "Todos", totalSrv], ...d.servidores.map(s => [s.nombre, `${s.icono} ${s.nombre}`, cuentaSrv[s.nombre] || 0])]
+    .map(([k, t, n]) => `<button class="filtro ${k === bib.srv ? "activo" : ""}" data-bibsrv="${k}">${t}<b>${n}</b></button>`).join("");
+  $("#bib-avisos").innerHTML = d.servidores.filter(s => s.error || s.pendientes).map(s =>
+    `<div class="pastilla" style="margin:8px 8px 0 0"><span class="punto ${s.error ? "mal" : "aviso"}"></span>${s.nombre}: ${s.error
+      ? esc(s.error) + (s.ok ? ` (último repaso: ${new Date(s.ok * 1000).toLocaleString("es", {dateStyle: "short", timeStyle: "short"})})` : "") : `${s.pendientes} nuevos por analizar`}</div>`).join("");
+
+  $("#bib-facetas").innerHTML = FACETAS.map(([k, nombre, , orden]) => {
+    const n = new Map([...(bib.sel[k] || [])].map(v => [v, 0]));
+    for (const f of d.ficheros) if (pasaBib(f, k)) for (const v of f._v[k]) n.set(v, (n.get(v) || 0) + 1);
+    if (n.size < 2 && !bib.sel[k]?.size) return "";
+    const vs = [...n].sort((a, b) => orden ? orden.indexOf(a[0]) - orden.indexOf(b[0]) : b[1] - a[1]);
+    return `<div class="faceta"><span>${nombre}</span><div class="filtros">${vs.map(([v, c]) =>
+      `<button class="filtro ${bib.sel[k]?.has(v) ? "activo" : ""}" data-faceta="${k}" data-valor="${esc(v)}">${esc(v)}<b>${c}</b></button>`).join("")}</div></div>`;
+  }).join("");
+  $("#bib-avisos").innerHTML += d.tareas.filter(x => !x.fin || x.error || Date.now() / 1000 - x.fin < 120).map(x =>
+    `<div class="pastilla" style="margin:8px 8px 0 0"><span class="punto ${!x.fin ? "aviso" : x.error ? "mal" : "ok"}"></span>${esc(x.texto)}</div>`).join("");
+
+  const lista = d.ficheros.filter(f => pasaBib(f));
+  const grupos = new Map();
+  for (const f of lista) {
+    const id = [f.srv, f.tipo, f.clave].join("|");
+    if (!grupos.has(id)) grupos.set(id, {id, srv: f.srv, tipo: f.tipo, titulo: f.titulo, anio: f.anio, clave: f.clave, enanos: f.enanos, tam: 0, bps: 0, fs: []});
+    const g = grupos.get(id);
+    g.fs.push(f); g.tam += f.tam; g.bps = Math.max(g.bps, f.info?.bps || 0); g.anio ||= f.anio;
+  }
+  const gs = [...grupos.values()].sort((a, b) => (bib.orden === "nombre" ? 0 : b[bib.orden] - a[bib.orden])
+    || a.clave.localeCompare(b.clave) || a.srv.localeCompare(b.srv));
+  $("#bib-resumen").innerHTML = `<b>${gs.length}</b> títulos · <b>${lista.length}</b> ficheros · <b>${tam(lista.reduce((s, f) => s + f.tam, 0))}</b>`;
+  $("#bib-limpiar").hidden = !bib.busca && !Object.values(bib.sel).some(s => s.size);
+  const icono = Object.fromEntries(d.servidores.map(s => [s.nombre, s.icono]));
+  $("#bib-lista").innerHTML = gs.length ? `<div class="panel">${gs.map(g => filaBib(g, icono)).join("")}</div>` : `<div class="panel vacio">Nada con esos filtros.</div>`;
+  marcaBib();
+}
+
+const delGrupo = id => { const [srv, tipo, clave] = id.split("|"); return bib.datos.ficheros.filter(f => f.srv === srv && f.tipo === tipo && f.clave === clave && pasaBib(f)); };
+
+function marcaBib() {  // las casillas y la barra, según lo elegido
+  document.querySelectorAll("[data-elige]").forEach(c => c.checked = bib.elegidos.has(c.dataset.elige));
+  document.querySelectorAll("[data-grupo]").forEach(c => {
+    const fs = delGrupo(c.closest("details").dataset.bibid), n = fs.filter(f => bib.elegidos.has(f._id)).length;
+    c.checked = n > 0 && n === fs.length; c.indeterminate = n > 0 && n < fs.length;
+  });
+  const fs = bib.datos.ficheros.filter(f => bib.elegidos.has(f._id));
+  $("#bib-barra").hidden = !fs.length;
+  $("#bib-elegidos").innerHTML = `<b>${fs.length}</b> elegidos · <b>${tam(fs.reduce((s, f) => s + f.tam, 0))}</b>`;
+}
+
+function filaBib(g, icono) {
+  const unicos = fn => [...new Set(g.fs.map(fn).filter(Boolean))];
+  const chips = [...unicos(f => f.info?.res), ...unicos(f => f.info?.codec), ...unicos(f => f.info && f.info.hdr !== "SDR" && f.info.hdr)];
+  const audio = [...new Set(g.fs.flatMap(f => f._v.audio))];
+  if (!chips.length) chips.push(g.fs.every(f => f.ilegible) ? "No se puede leer" : "Sin analizar");
+  const otros = [...new Set(g.fs.flatMap(f => f.en))].filter(s => s !== g.srv);
+  const abierto = bib.abiertos.has(g.id);
+  return `<details class="titulo" data-bibid="${esc(g.id)}" ${abierto ? "open" : ""}><summary>
+    <input type="checkbox" data-grupo aria-label="Elegir ${esc(g.titulo)}">
+    <span class="nombre">${bib.srv ? "" : `<span title="${g.srv}">${icono[g.srv]}</span> `}${g.enanos ? "👶 " : ""}${esc(g.titulo)} <small>${g.titulo.includes(g.anio) ? "" : esc(g.anio)}${g.fs.length > 1 ? ` · ${g.fs.length} ficheros` : ""}</small></span>
+    <span class="meta">${chips.map(c => `<span class="et fuerte">${esc(c)}</span>`).join("")}${audio.map(c => `<span class="et">${esc(c)}</span>`).join("")}
+      ${otros.length ? `<span class="et" title="También en ${otros.join(" y ")}">+ ${otros.map(s => icono[s]).join(" ")}</span>` : ""}</span>
+    <span class="peso">${tam(g.tam)}</span></summary><div class="ficheros">${abierto ? tablaBib(g.fs) : ""}</div></details>`;
+}
+
+const tablaBib = fs => `<table><tr><th></th><th>Fichero</th><th>Vídeo</th><th>Audio</th><th>Subtítulos</th><th>Duración</th><th class="num">Bitrate</th><th class="num">Tamaño</th></tr>`
+  + [...fs].sort((a, b) => a.ruta.localeCompare(b.ruta, "es", {numeric: true})).map(f => {
+    const i = f.info;
+    return `<tr><td><input type="checkbox" data-elige="${esc(f._id)}" aria-label="Elegir ${esc(f.fichero)}"></td><td title="${esc(f.ruta)}">${esc(f.fichero)}${f.zona ? ` <span class="et">${esc(f.zona)}</span>` : ""}</td>
+      <td>${i ? esc(`${i.codec} ${i.bits} bits · ${i.dim} · ${i.hdr}`) : f.ilegible ? "No se puede leer" : "Sin analizar"}</td>
+      <td>${i ? i.audio.map(a => esc([a.idioma, a.codec, a.can].filter(Boolean).join(" "))).join("<br>") : ""}</td>
+      <td>${i ? esc(i.subs.join(", ")) : ""}</td><td>${i ? dura(i.dur) : ""}</td>
+      <td class="num">${i ? mbps(i.bps) : ""}</td><td class="num">${tam(f.tam)}</td></tr>`;
+  }).join("") + "</table>";
+
+async function cargaBib(nuevo) {
+  if (bib.pidiendo) return;
+  bib.pidiendo = true;
+  try {
+    const texto = await (await fetch("api/biblioteca" + (nuevo ? "?nuevo=1" : ""))).text();
+    if (texto === bib.texto) { if (nuevo) aviso("Biblioteca al día"); return; }  // sin cambios: no repintar
+    const d = JSON.parse(texto);
+    if (d.error) throw new Error(d.error);
+    for (const f of d.ficheros) {
+      f._v = Object.fromEntries(FACETAS.map(([k, , fn]) => [k, fn(f)]));
+      f._id = f.srv + "|" + f.ruta;
+      f._texto = sinTildes(f.titulo + " " + f.fichero);
+    }
+    bib.datos = d; bib.texto = texto;
+    const hay = new Set(d.ficheros.map(f => f._id));
+    for (const x of bib.elegidos) if (!hay.has(x)) bib.elegidos.delete(x);
+    pintaBib();
+    if (nuevo) aviso("Biblioteca actualizada");
+  } catch (e) {
+    if (bib.datos) aviso("No he podido actualizar la biblioteca");
+    else $("#bib-lista").innerHTML = `<div class="panel vacio">No he podido leer la biblioteca. Prueba con ↻.</div>`;
+  } finally { bib.pidiendo = false; }
+}
+
+function vista() {
+  const b = location.hash === "#biblioteca";
+  $("#vista-cola").hidden = b; $("#vista-biblioteca").hidden = !b;
+  document.querySelectorAll(".pestanas a").forEach(a => a.classList.toggle("activa", a.hash === (b ? "#biblioteca" : "#cola")));
+  $("#btn-recargar").title = b ? "Repasar los discos por si se ha tocado algo a mano" : "Se actualiza sola cada 20 s";
+  if (b) cargaBib();
+}
+window.addEventListener("hashchange", vista);
+setInterval(() => { if (!$("#vista-biblioteca").hidden && !document.hidden) cargaBib(); }, 20000);
+vista();
+
+$("#vista-biblioteca").addEventListener("click", ev => {
+  const s = ev.target.closest("[data-bibsrv]"), f = ev.target.closest("[data-faceta]");
+  if (s) bib.srv = s.dataset.bibsrv;
+  else if (f) {
+    const sel = bib.sel[f.dataset.faceta] ||= new Set(), v = f.dataset.valor;
+    sel.has(v) ? sel.delete(v) : sel.add(v);
+  } else return;
+  pintaBib();
+});
+$("#vista-biblioteca").addEventListener("toggle", ev => {
+  const id = ev.target.dataset.bibid;
+  if (!id) return;
+  if (!ev.target.open) { bib.abiertos.delete(id); return; }
+  bib.abiertos.add(id);
+  ev.target.querySelector(".ficheros").innerHTML = tablaBib(delGrupo(id));
+  marcaBib();
+}, true);
+// borrar y mover: el servidor calcula el plan, se enseña, y solo se hace si se confirma
+$("#vista-biblioteca").addEventListener("change", ev => {
+  const c = ev.target;
+  const ids = c.dataset.elige ? [c.dataset.elige] : "grupo" in c.dataset ? delGrupo(c.closest("details").dataset.bibid).map(f => f._id) : null;
+  if (!ids) return;
+  for (const x of ids) c.checked ? bib.elegidos.add(x) : bib.elegidos.delete(x);
+  marcaBib();
+});
+const dlg = {op: "", elegidos: [], turno: 0};
+async function gestion(confirmado) {
+  const r = await fetch("api/gestion", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+    op: dlg.op, elegidos: dlg.elegidos, servidor: dlg.op === "mover" ? $("#dlg-srv").value : "", carpeta: dlg.op === "mover" ? $("#dlg-carpeta").value : "", confirmado})});
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+async function planBib() {
+  const turno = ++dlg.turno;
+  $("#dlg-si").disabled = true;
+  $("#dlg-plan").innerHTML = "Comprobando…";
+  try {
+    const p = await gestion(false);
+    if (turno !== dlg.turno) return;  // se ha cambiado el destino mientras tanto
+    const lista = (xs, cls) => xs.length ? `<ul class="${cls}">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+    $("#dlg-plan").innerHTML = lista(p.errores, "mal") + lista(p.avisos, "") + (p.unidades.length ? `<ul>${p.unidades.map(u =>
+      `<li><b>${esc(u.nombre)}</b> ${u.carpeta ? `(carpeta entera, ${u.ficheros} vídeos)` : ""} · ${tam(u.tam)}<br><small>${esc(u.srv)}: ${esc(u.ruta)}${u.destino ? `<br>→ ${esc(u.destino)}` : ""}</small></li>`).join("")}</ul>` : "");
+    $("#dlg-si").disabled = !p.ok;
+    $("#dlg-si").textContent = `${dlg.op === "borrar" ? "Borrar del todo" : "Mover"} · ${tam(p.tam)}`;
+  } catch (e) { if (turno === dlg.turno) $("#dlg-plan").innerHTML = `<p class="mal">${esc(e.message)}</p>`; }
+}
+function abreDlg(op) {
+  dlg.op = op;
+  dlg.elegidos = bib.datos.ficheros.filter(f => bib.elegidos.has(f._id)).map(f => [f.srv, f.ruta]);
+  $("#dlg-titulo").textContent = op === "borrar" ? "Borrar" : "Mover";
+  $("#dlg-destino").hidden = op === "borrar";
+  $("#dlg-si").textContent = op === "borrar" ? "Borrar del todo" : "Mover";
+  $("#dlg-si").className = op === "borrar" ? "peligro" : "";
+  if (op === "mover") { $("#dlg-srv").value = dlg.elegidos.every(([s]) => s === "pepecono") ? "doctrina" : "pepecono"; $("#dlg-carpeta").value = ""; }
+  $("#dlg").showModal();
+  planBib();
+}
+$("#bib-borrar").onclick = () => abreDlg("borrar");
+$("#bib-mover").onclick = () => abreDlg("mover");
+$("#bib-nada").onclick = () => { bib.elegidos.clear(); marcaBib(); };
+$("#dlg-srv").onchange = $("#dlg-carpeta").onchange = planBib;
+$("#dlg-no").onclick = () => $("#dlg").close();
+$("#dlg").onclose = () => { dlg.turno++; };
+$("#dlg-si").onclick = async () => {
+  $("#dlg-si").disabled = true;
+  try {
+    const d = await gestion(true);
+    aviso(d.mensaje || (d.errores || []).join("; "));
+    if (d.mensaje) bib.elegidos.clear();
+  } catch (e) { aviso(e.message || "No he podido hablar con el bot"); }
+  $("#dlg").close();
+  cargaBib();
+};
+$("#bib-buscar").oninput = ev => { bib.busca = sinTildes(ev.target.value.trim()); pintaBib(); };
+$("#bib-orden").onchange = ev => { bib.orden = ev.target.value; pintaBib(); };
+$("#bib-limpiar").onclick = () => { bib.sel = {}; bib.busca = ""; $("#bib-buscar").value = ""; pintaBib(); };
+</script>
+</body>
+</html>

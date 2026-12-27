@@ -1,0 +1,5 @@
+# Venv: python3 -m venv ~/.local/share/venvs/cine && ~/.local/share/venvs/cine/bin/pip install -r requirements.txt
+Flask==3.1.2
+PyYAML==6.0.3
+requests==2.32.5
+Telethon==1.46.0

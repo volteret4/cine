@@ -1004,9 +1004,13 @@ def handle_message(conn: sqlite3.Connection, message: dict) -> None:
             "/sinprogramar — descargas sin job, con botones para programarlas o ignorarlas\n"
             "/status — pipeline y, paginado, lo que hay en pepecono, juegos y doctrina\n"
             "/catalogo — explorar pelis, series y documentales de los tres servidores\n"
-            "/espacio — espacio libre en pepecono, juegos y doctrina"
+            "/espacio — espacio libre en pepecono, juegos y doctrina\n"
+            "/buscar <título> — buscar en HD-Olimpo y bajar la versión que elijas"
         )
         return
+
+    if command == "/buscar":
+        return cmd_buscar(text.split(None, 1)[1].strip() if " " in text else "")
 
     handler = COMMAND_HANDLERS.get(command)
     if handler is None:
@@ -1412,11 +1416,16 @@ HDO_MAX = int(os.environ.get("HDO_MAX", "40"))  # versiones que se ofrecen (Tele
 HDO_RESERVA_GB = float(os.environ.get("HDO_RESERVA_GB", "40"))  # lo que se deja libre en cada disco (como la cola)
 
 
-def hdo_destino(peticion: str, bytes_: int) -> tuple[str, str, bool]:
-    """Categoría y carpeta de qBittorrent para lo elegido desde una petición de Kodi: el tipo y Enanos salen
-    del texto de la petición; el disco, de dónde cabe (Pelis y, si no, Pelis2). Da (categoría, carpeta, disco2)."""
+def hdo_destino(peticion: str, bytes_: int, categoria_hdo: str = "") -> tuple[str, str, bool]:
+    """Categoría y carpeta de qBittorrent para lo elegido desde una petición de Kodi o un /buscar: el tipo sale
+    de la petición (o, si no la hay, de la categoría del tracker) y Enanos, de la línea «Para Enanos»; el disco,
+    de dónde cabe (Pelis y, si no, Pelis2). Da (categoría, carpeta, disco2)."""
     m = re.search(r"Petición de (\w+)", peticion)
-    tipo = {"serie": "serie", "documental": "documental"}.get(m.group(1) if m else "", "pelicula")
+    if m:
+        tipo = {"serie": "serie", "documental": "documental"}.get(m.group(1), "pelicula")
+    else:
+        tipo = ("documental" if re.search(r"docu", categoria_hdo, re.I)
+                else "serie" if re.search(r"tv|serie", categoria_hdo, re.I) else "pelicula")
     enanos = "Para Enanos" in peticion
     hace_falta = bytes_ + HDO_RESERVA_GB * 2**30
     if shutil.disk_usage(HOST_LIBRARY_BASE).free >= hace_falta:
@@ -1476,6 +1485,49 @@ def handle_cola_callback(callback: dict, parts: list[str]) -> None:
         poner(f"⚠️ La web de películas no responde: {exc}")
 
 
+HDO_ENANOS = "🧸 Para Enanos"
+
+
+def hdo_listado(versiones: list[dict], total: int, extra: list | None = None) -> tuple[str, list]:
+    """Texto y botones ⬇️ (hdo:d:<id>) de una lista de versiones del tracker."""
+    lineas = [f"{len(versiones)} disponibles" + (" (las más compartidas)" if total > len(versiones) else "")
+              + ". Elige una:"]
+    teclado = []
+    for n, t in enumerate(versiones, 1):
+        gb = f"{t['bytes'] / 1e9:.1f} GB"
+        lineas.append(f"{n}. {t['nombre'][:90]} ({gb}, 🌱 {t['semillas']})")
+        teclado.append([{"text": f"⬇️ {n} · {' '.join(x for x in (t['resolucion'], t['tipo']) if x)} · {gb}",
+                         "callback_data": f"hdo:d:{t['id']}"}])
+    texto = "\n".join(lineas)
+    if len(texto) > 3500:                      # Telegram corta en 4096 con la petición delante
+        texto = texto[:3500].rsplit("\n", 1)[0] + "\n…"
+    return texto, teclado + (extra or [])
+
+
+def boton_enanos(activo: bool) -> list:
+    return [{"text": ("✅ " if activo else "") + HDO_ENANOS, "callback_data": "hdo:n:0"}]
+
+
+def cmd_buscar(texto: str) -> None:
+    """/buscar <texto>: busca por nombre en HD-Olimpo y ofrece las versiones con botones para bajarlas."""
+    if not texto:
+        return send_notification("Uso: /buscar <título>, p. ej. /buscar toy story")
+    base = f"🔎 Búsqueda: {texto[:100]}"
+    if not HDO_TOKEN:
+        return send_notification(f"{base}\n⚠️ Falta HDO_TOKEN en el orquestador.")
+    try:
+        datos = hdo_api("torrents/filter", name=texto, perPage=100, sortField="seeders", sortDirection="desc")
+    except Exception as exc:  # noqa: BLE001
+        return send_notification(f"{base}\n⚠️ No se ha podido buscar: {exc}")
+    todas = [hdo_ficha(x) for x in datos.get("data", [])]
+    if not todas:
+        return send_notification(f"{base}\n❌ No hay nada con ese nombre en HD-Olimpo.")
+    todas.sort(key=lambda t: t["semillas"], reverse=True)
+    lista, teclado = hdo_listado(todas[:HDO_MAX], len(todas), [boton_enanos(False)])
+    tg_call("sendMessage", chat_id=TELEGRAM_CHAT_ID, text=f"{base}{HDO_MARCA}\n{lista}",
+            disable_web_page_preview="true", reply_markup=json.dumps({"inline_keyboard": teclado}))
+
+
 def handle_hdo_callback(callback: dict, parts: list[str]) -> None:
     msg = callback.get("message") or {}
     chat_id, message_id = msg.get("chat", {}).get("id"), msg.get("message_id")
@@ -1492,6 +1544,17 @@ def handle_hdo_callback(callback: dict, parts: list[str]) -> None:
             params["reply_markup"] = json.dumps({"inline_keyboard": teclado})
         tg_call("editMessageText", **params)
 
+    if accion == "n":
+        resto = (msg.get("text") or "")[len(base):]
+        activo = HDO_ENANOS in base
+        base = base.replace(f"\n{HDO_ENANOS}", "") if activo else f"{base}\n{HDO_ENANOS}"
+        teclado = [fila for fila in (msg.get("reply_markup") or {}).get("inline_keyboard", [])
+                   if not fila[0].get("callback_data", "").startswith("hdo:n")]
+        params = {"chat_id": chat_id, "message_id": message_id, "text": base + resto,
+                  "disable_web_page_preview": "true",
+                  "reply_markup": json.dumps({"inline_keyboard": teclado + [boton_enanos(not activo)]})}
+        tg_call("editMessageText", **params)
+        return
     if not HDO_TOKEN:
         return poner("⚠️ Falta HDO_TOKEN en el orquestador (state/hdo.encrypted.env).")
     try:
@@ -1503,19 +1566,8 @@ def handle_hdo_callback(callback: dict, parts: list[str]) -> None:
             if not versiones:
                 return poner("❌ No está en HD-Olimpo.", [buscar_otra_vez])
             versiones.sort(key=lambda t: t["semillas"], reverse=True)
-            versiones = versiones[:HDO_MAX]
-            lineas = [f"{len(versiones)} disponibles" + (" (las más compartidas)" if len(todas) > HDO_MAX else "")
-                      + ". Elige una:"]
-            teclado = []
-            for n, t in enumerate(versiones, 1):
-                gb = f"{t['bytes'] / 1e9:.1f} GB"
-                lineas.append(f"{n}. {t['nombre'][:90]} ({gb}, 🌱 {t['semillas']})")
-                teclado.append([{"text": f"⬇️ {n} · {' '.join(x for x in (t['resolucion'], t['tipo']) if x)} · {gb}",
-                                 "callback_data": f"hdo:d:{t['id']}"}])
-            texto = "\n".join(lineas)
-            if len(texto) > 3500:                      # Telegram corta en 4096 con la petición delante
-                texto = texto[:3500].rsplit("\n", 1)[0] + "\n…"
-            return poner(texto, teclado + [buscar_otra_vez])
+            texto, teclado = hdo_listado(versiones[:HDO_MAX], len(versiones), [buscar_otra_vez])
+            return poner(texto, teclado)
         if accion == "d":
             datos = hdo_api(f"torrents/{int(valor)}")
             t = hdo_ficha(datos.get("data") or datos)  # esta ruta da el torrent sin envolver en «data»
@@ -1526,7 +1578,7 @@ def handle_hdo_callback(callback: dict, parts: list[str]) -> None:
             if not r.content.startswith(b"d"):
                 raise RuntimeError("el tracker no ha devuelto un .torrent")
             nombre = re.sub(r'[\\/:*?"<>|]+', " ", t["nombre"] or str(t["id"])).strip()[:150]
-            categoria, ruta, disco2 = hdo_destino(base, t["bytes"])
+            categoria, ruta, disco2 = hdo_destino(base, t["bytes"], t["categoria"])
             QBittorrentClient(QBIT_WEBUI_URL, QBIT_WEBUI_USER, QBIT_WEBUI_PASS).add_torrent(
                 r.content, f"[HD-Olimpo]{nombre}", categoria, ruta)
             print(f"[hdo] {nombre} -> qBittorrent {categoria} ({ruta})", flush=True)
@@ -2381,6 +2433,7 @@ def main_loop() -> None:
                 {"command": "status", "description": "Pipeline y lo que hay en cada servidor"},
                 {"command": "espacio", "description": "Espacio libre en cada equipo"},
                 {"command": "catalogo", "description": "Explorar el catálogo de los tres servidores"},
+                {"command": "buscar", "description": "Buscar en HD-Olimpo: /buscar <título>"},
             ]),
         )
     except Exception:

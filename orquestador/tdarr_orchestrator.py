@@ -1498,7 +1498,8 @@ def handle_hdo_callback(callback: dict, parts: list[str]) -> None:
                 texto = texto[:3500].rsplit("\n", 1)[0] + "\n…"
             return poner(texto, teclado + [buscar_otra_vez])
         if accion == "d":
-            t = hdo_ficha(hdo_api(f"torrents/{int(valor)}").get("data") or {})
+            datos = hdo_api(f"torrents/{int(valor)}")
+            t = hdo_ficha(datos.get("data") or datos)  # esta ruta da el torrent sin envolver en «data»
             if not t["descarga"]:
                 raise RuntimeError("la API no da el enlace de descarga de ese torrent")
             r = requests.get(t["descarga"], timeout=60, headers={"Accept": "application/x-bittorrent"})

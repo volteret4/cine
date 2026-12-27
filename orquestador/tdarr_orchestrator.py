@@ -1407,9 +1407,28 @@ def handle_unsched_callback(conn: sqlite3.Connection, parts: list[str]) -> None:
 # qbittorrent_pelis, que la añade y la borra; a partir de ahí sigue el pipeline de siempre.
 HDO_URL = os.environ.get("HDO_URL", "https://hd-olimpo.club").rstrip("/")
 HDO_TOKEN = os.environ.get("HDO_TOKEN", "")
-HDO_WATCH_DIR = os.environ.get("HDO_WATCH_DIR", "/mnt/NFS/Pelis/watch_folder")
 HDO_MARCA = "\n\n🔎 HD-Olimpo"
 HDO_MAX = int(os.environ.get("HDO_MAX", "40"))  # versiones que se ofrecen (Telegram admite 100 botones)
+HDO_RESERVA_GB = float(os.environ.get("HDO_RESERVA_GB", "40"))  # lo que se deja libre en cada disco (como la cola)
+
+
+def hdo_destino(peticion: str, bytes_: int) -> tuple[str, str, bool]:
+    """Categoría y carpeta de qBittorrent para lo elegido desde una petición de Kodi: el tipo y Enanos salen
+    del texto de la petición; el disco, de dónde cabe (Pelis y, si no, Pelis2). Da (categoría, carpeta, disco2)."""
+    m = re.search(r"Petición de (\w+)", peticion)
+    tipo = {"serie": "serie", "documental": "documental"}.get(m.group(1) if m else "", "pelicula")
+    enanos = "Para Enanos" in peticion
+    hace_falta = bytes_ + HDO_RESERVA_GB * 2**30
+    if shutil.disk_usage(HOST_LIBRARY_BASE).free >= hace_falta:
+        disco2 = False
+    elif DISCO2_HOST and DISCO2_QBIT and shutil.disk_usage(DISCO2_HOST).free >= hace_falta:
+        disco2 = True
+    else:
+        raise RuntimeError(f"no hay sitio para {bytes_ / 1e9:.0f} GB ni en Pelis ni en Pelis2")
+    carpeta = TYPE_DIR[tipo]
+    prefijo = DISCO2_QBIT if disco2 else CONTAINER_DOWNLOADS_PREFIX
+    ruta = f"{prefijo}/{ENANOS_DIR}/{carpeta}" if enanos else f"{prefijo}/{carpeta}"
+    return (ENANOS_PREFIX if enanos else "") + carpeta + (DISCO2_SUFIJO if disco2 else ""), ruta, disco2
 
 
 def hdo_api(ruta: str, **params) -> dict:
@@ -1507,13 +1526,12 @@ def handle_hdo_callback(callback: dict, parts: list[str]) -> None:
             if not r.content.startswith(b"d"):
                 raise RuntimeError("el tracker no ha devuelto un .torrent")
             nombre = re.sub(r'[\\/:*?"<>|]+', " ", t["nombre"] or str(t["id"])).strip()[:150]
-            destino = Path(HDO_WATCH_DIR) / f"[HD-Olimpo]{nombre}.torrent"
-            temporal = destino.with_suffix(".parcial")  # qBittorrent solo mira los .torrent
-            temporal.write_bytes(r.content)
-            os.chown(temporal, 1000, 1000)
-            temporal.rename(destino)
-            print(f"[hdo] {destino.name} -> carpeta vigilada", flush=True)
-            return poner(f"⬇️ Enviado a qBittorrent pelis:\n{t['nombre']} ({t['bytes'] / 1e9:.1f} GB)")
+            categoria, ruta, disco2 = hdo_destino(base, t["bytes"])
+            QBittorrentClient(QBIT_WEBUI_URL, QBIT_WEBUI_USER, QBIT_WEBUI_PASS).add_torrent(
+                r.content, f"[HD-Olimpo]{nombre}", categoria, ruta)
+            print(f"[hdo] {nombre} -> qBittorrent {categoria} ({ruta})", flush=True)
+            return poner(f"⬇️ Enviado a qBittorrent ({categoria}, {'Pelis2' if disco2 else 'Pelis'}):\n"
+                         f"{t['nombre']} ({t['bytes'] / 1e9:.1f} GB)")
     except Exception as exc:  # noqa: BLE001 - se enseña en el propio mensaje
         print(f"[hdo] {accion}:{valor} falló: {exc}", file=sys.stderr)
         anterior = (msg.get("reply_markup") or {}).get("inline_keyboard")  # en «d», las versiones que había

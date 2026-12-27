@@ -80,6 +80,25 @@ class QBittorrentClient:
         )
         resp.raise_for_status()
 
+    def add_torrent(self, datos: bytes, nombre: str, category: str, save_path: str) -> None:
+        """Añade un .torrent con su categoría (la crea con save_path si no existe) y lo guarda en save_path."""
+        resp = self.session.post(
+            f"{self.base_url}/api/v2/torrents/createCategory",
+            data={"category": category, "savePath": save_path},
+            timeout=self.timeout,
+        )
+        if resp.status_code != 409:  # 409 = ya existe
+            resp.raise_for_status()
+        resp = self.session.post(
+            f"{self.base_url}/api/v2/torrents/add",
+            files={"torrents": (nombre + ".torrent", datos)},
+            data={"category": category, "savepath": save_path, "autoTMM": "false"},
+            timeout=60,
+        )
+        resp.raise_for_status()
+        if resp.text.strip() != "Ok.":
+            raise QBittorrentError(f"qBittorrent no lo ha añadido ({resp.text.strip() or resp.status_code}: ¿ya lo tiene?)")
+
     def move_to_category(self, info_hash: str, category: str, save_path: str) -> None:
         """Cambia la categoría (la crea si no existe); con la gestión automática activada,
         qBittorrent mueve los ficheros a save_path y sigue compartiéndolos."""
@@ -90,9 +109,11 @@ class QBittorrentClient:
         )
         if resp.status_code != 409:  # 409 = ya existe
             resp.raise_for_status()
+        # primero la categoría: con la gestión automática activada sin categoría, qBittorrent
+        # lo llevaría antes a la carpeta por defecto (/downloads), aunque esté llena
         for accion, datos in (
-            ("setAutoManagement", {"enable": "true"}),
             ("setCategory", {"category": category}),
+            ("setAutoManagement", {"enable": "true"}),
         ):
             resp = self.session.post(
                 f"{self.base_url}/api/v2/torrents/{accion}",

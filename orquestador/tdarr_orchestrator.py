@@ -398,8 +398,12 @@ def con_peso(nombre: str, peso: str) -> str:
 # --- telegram ---
 
 def tg_call(method: str, **params) -> dict:
-    resp = requests.post(f"{TELEGRAM_API}/{method}", data=params, timeout=30)
-    resp.raise_for_status()
+    try:
+        resp = requests.post(f"{TELEGRAM_API}/{method}", data=params, timeout=30)
+        resp.raise_for_status()
+    except requests.RequestException as e:
+        # El mensaje lleva la URL, y en ella va el token: que no llegue a los logs
+        raise type(e)(str(e).replace(TELEGRAM_BOT_TOKEN, "<token>"), response=e.response) from None
     data = resp.json()
     if not data.get("ok"):
         print(f"[telegram] {method} error: {data}", file=sys.stderr)

@@ -2,6 +2,8 @@
 
 Todo el cine de casa, de la recomendación a la tele:
 
+**[Instalación](#instalación)** · **[Uso](#uso)** · [Documentación](https://volteret4.github.io/docs/proyectos/cine/)
+
 ```
 recomendaciones (Obsidian)  ─┐
 peticiones desde Kodi       ─┼─► web: bandeja → cola → eliges versión (web o Telegram) ─► qBittorrent
@@ -18,6 +20,12 @@ canal de Telegram del tracker┘                                                
 | [`orquestador/`](orquestador/) | Bot de Telegram y web en Docker. Vigila qBittorrent, pregunta Enanos/Adultos, manda a convertir con Tdarr, devuelve lo convertido a la biblioteca, copia a un segundo servidor y borra lo viejo con confirmación. Atiende los botones de la cola (`cola:e:<id>`) y las búsquedas en el tracker de las peticiones de Kodi. |
 | [`kodi/plugin.video.peticiones`](kodi/plugin.video.peticiones/) | Addon de Kodi «Pedir pelis y series»: catálogo de TMDB, peticiones por Telegram y `pedidas.json`, que la cola lee. |
 
+## Uso
+
+1. Añade una recomendación en Obsidian, pide un título desde Kodi o búscalo en la web.
+2. En la pestaña **Cola**, ordénalo y elige qué versión descargar (también desde Telegram).
+3. El orquestador lo descarga, lo convierte y lo deja en la biblioteca de Kodi. Te pregunta por Telegram cuando hay algo que decidir.
+
 ## Dos discos
 
 Si el primer disco no tiene sitio, la cola manda la descarga al segundo (`PELIS2_ACTIVO=1`, `COLA_DISCO2`). El
@@ -26,7 +34,13 @@ simbólico en la misma ruta del primer disco, así que Kodi, Jellyfin o Plex no 
 enlace se borra también lo enlazado. Los contenedores que lean la biblioteca tienen que ver el segundo disco en la
 misma ruta que el host.
 
-## Puesta en marcha
+## Instalación
+
+```bash
+git clone https://github.com/volteret4/cine.git && cd cine
+```
+
+Cada pieza se instala por separado:
 
 - Web: [`web/README.md`](web/README.md) (`.env.example`).
 - Orquestador: [`orquestador/README.md`](orquestador/README.md); copia `docker-compose.example.yml` a
